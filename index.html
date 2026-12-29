@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My First Web App</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f4f7f6;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .card {
+      background: white;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      width: 320px;
+      text-align: center;
+    }
+    h2 {
+      color: #2c5e1a;
+      margin-top: 0;
+    }
+    input {
+      width: 90%;
+      padding: 10px;
+      margin: 10px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    button {
+      background-color: #2c5e1a;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    button:hover {
+      background-color: #1e4212;
+    }
+    #result {
+      margin-top: 15px;
+      font-weight: bold;
+      color: #333;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h2>Seed Lot Value Calculator</h2>
+    <p>Enter quantity and rate to calculate total.</p>
+    <input type="number" id="qty" placeholder="Quantity (in kg)">
+    <input type="number" id="rate" placeholder="Rate (₹ per kg)">
+    <br>
+    <button onclick="calculate()">Calculate Total</button>
+    <div id="result"></div>
+  </div>
+
+  <script>
+    function calculate() {
+      let qty = document.getElementById("qty").value;
+      let rate = document.getElementById("rate").value;
+      if (qty === "" || rate === "") {
+        document.getElementById("result").innerText = "Please enter both values.";
+        return;
+      }
+      let total = qty * rate;
+      document.getElementById("result").innerText = "Total Value: ₹" + total.toLocaleString("en-IN");
+    }
+  </script>
+
+</body>
+</html>
