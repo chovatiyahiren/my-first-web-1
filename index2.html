@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lot-wise Seed QC Result Entry</title>
+  <style>
+    :root {
+      --primary: #1e5631;
+      --primary-hover: #164024;
+      --bg: #f3f6f4;
+      --card: #ffffff;
+      --border: #d7e0d9;
+      --text: #1f2922;
+      --muted: #5a6a5e;
+      --pass-bg: #e6f4ea;
+      --pass-text: #137333;
+      --fail-bg: #fce8e6;
+      --fail-text: #c5221f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 18px;
+    }
+
+    header h1 {
+      margin: 0 0 4px 0;
+      color: var(--primary);
+      font-size: 1.55rem;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+
+    .card h2 {
+      margin: 0 0 14px 0;
+      font-size: 1.12rem;
+      color: var(--primary);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    input, textarea, select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+      background: #fff;
+    }
+
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(30, 86, 49, 0.12);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: #e9efea;
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      background: #dce5de;
+    }
+
+    .btn-danger {
+      background: #fce8e6;
+      color: #c5221f;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .toolbar input {
+      max-width: 280px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 860px;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f5f8f6;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+
+    .badge-pass {
+      background: var(--pass-bg);
+      color: var(--pass-text);
+    }
+
+    .badge-fail {
+      background: var(--fail-bg);
+      color: var(--fail-text);
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px 8px;
+    }
+
+    .stats {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .card { padding: 14px; }
+      .toolbar input { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Lot-wise Seed QC Result Entry</h1>
+      <p>Record lab &amp; field QC parameters, auto-check pass status, and export to Excel (CSV).</p>
+    </header>
+
+    <div class="card">
+      <h2>New QC Entry</h2>
+      <form id="qcForm">
+        <div class="grid">
+          <div class="field">
+            <label for="lotNo">Lot Number *</label>
+            <input type="text" id="lotNo" placeholder="e.g., LOT-2026-001" required />
+          </div>
+
+          <div class="field">
+            <label for="crop">Crop / Variety *</label>
+            <input type="text" id="crop" placeholder="e.g., Wheat GW-451" required />
+          </div>
+
+          <div class="field">
+            <label for="testDate">Date of Test *</label>
+            <input type="date" id="testDate" required />
+          </div>
+
+          <div class="field">
+            <label for="germination">Germination (%) *</label>
+            <input type="number" id="germination" step="0.1" min="0" max="100" placeholder="e.g., 88.5" required />
+          </div>
+
+          <div class="field">
+            <label for="fieldEmergence">Field Emergence (%)</label>
+            <input type="number" id="fieldEmergence" step="0.1" min="0" max="100" placeholder="e.g., 84.0" />
+          </div>
+
+          <div class="field">
+            <label for="geneticPurity">Genetic Purity (%) *</label>
+            <input type="number" id="geneticPurity" step="0.1" min="0" max="100" placeholder="e.g., 99.0" required />
+          </div>
+
+          <div class="field">
+            <label for="physicalPurity">Physical Purity (%) *</label>
+            <input type="number" id="physicalPurity" step="0.1" min="0" max="100" placeholder="e.g., 98.8" required />
+          </div>
+
+          <div class="field">
+            <label for="moisture">Moisture (%) *</label>
+            <input type="number" id="moisture" step="0.1" min="0" max="100" placeholder="e.g., 10.5" required />
+          </div>
+
+          <div class="field full">
+            <label for="remarks">Remarks</label>
+            <input type="text" id="remarks" placeholder="Optional notes (e.g., GOT sample sent, retest scheduled)" />
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn-primary">Save QC Entry</button>
+          <button type="reset" class="btn-secondary">Clear Form</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div>
+          <h2 style="margin-bottom: 2px;">Saved QC Entries</h2>
+          <div class="stats" id="stats">0 lots recorded</div>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+          <input type="text" id="searchInput" placeholder="Search lot or crop..." />
+          <button type="button" class="btn-secondary" onclick="exportCSV()">Export CSV</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Lot No</th>
+              <th>Crop / Variety</th>
+              <th>Germ %</th>
+              <th>Field Emg %</th>
+              <th>Genetic %</th>
+              <th>Physical %</th>
+              <th>Moisture %</th>
+              <th>Status</th>
+              <th>Remarks</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="qcTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "seed_qc_entries_v1";
+
+    // Default pass thresholds (adjust as needed)
+    const STANDARDS = {
+      minGermination: 80,
+      minGeneticPurity: 98,
+      minPhysicalPurity: 98,
+      maxMoisture: 12
+    };
+
+    const form = document.getElementById("qcForm");
+    const tableBody = document.getElementById("qcTableBody");
+    const searchInput = document.getElementById("searchInput");
+    const statsEl = document.getElementById("stats");
+
+    // Set today's date as default in the date picker
+    document.getElementById("testDate").valueAsDate = new Date();
+
+    function loadEntries() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveEntries(entries) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    }
+
+    function getStatus(entry) {
+      const pass =
+        Number(entry.germination) >= STANDARDS.minGermination &&
+        Number(entry.geneticPurity) >= STANDARDS.minGeneticPurity &&
+        Number(entry.physicalPurity) >= STANDARDS.minPhysicalPurity &&
+        Number(entry.moisture) <= STANDARDS.maxMoisture;
+      return pass ? "PASS" : "HOLD";
+    }
+
+    function renderTable() {
+      const entries = loadEntries();
+      const query = searchInput.value.trim().toLowerCase();
+
+      const filtered = entries.filter(e =>
+        e.lotNo.toLowerCase().includes(query) ||
+        e.crop.toLowerCase().includes(query)
+      );
+
+      statsEl.innerText = `${entries.length} lot(s) recorded` +
+        (query ? ` • ${filtered.length} matching` : "");
+
+      if (filtered.length === 0) {
+        tableBody.innerHTML = `<tr><td colspan="11" class="empty">No QC entries found. Add your first lot above.</td></tr>`;
+        return;
+      }
+
+      tableBody.innerHTML = filtered.map(entry => {
+        const status = getStatus(entry);
+        const badgeClass = status === "PASS" ? "badge-pass" : "badge-fail";
+        return `
+          <tr>
+            <td>${entry.testDate}</td>
+            <td><strong>${escapeHtml(entry.lotNo)}</strong></td>
+            <td>${escapeHtml(entry.crop)}</td>
+            <td>${entry.germination}%</td>
+            <td>${entry.fieldEmergence !== "" ? entry.fieldEmergence + "%" : "-"}</td>
+            <td>${entry.geneticPurity}%</td>
+            <td>${entry.physicalPurity}%</td>
+            <td>${entry.moisture}%</td>
+            <td><span class="badge ${badgeClass}">${status}</span></td>
+            <td>${escapeHtml(entry.remarks || "-")}</td>
+            <td><button class="btn-danger" onclick="deleteEntry('${entry.id}')">Delete</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+
+      const newEntry = {
+        id: Date.now().toString(),
+        lotNo: document.getElementById("lotNo").value.trim(),
+        crop: document.getElementById("crop").value.trim(),
+        testDate: document.getElementById("testDate").value,
+        germination: document.getElementById("germination").value,
+        fieldEmergence: document.getElementById("fieldEmergence").value,
+        geneticPurity: document.getElementById("geneticPurity").value,
+        physicalPurity: document.getElementById("physicalPurity").value,
+        moisture: document.getElementById("moisture").value,
+        remarks: document.getElementById("remarks").value.trim()
+      };
+
+      const entries = loadEntries();
+      entries.unshift(newEntry); // newest on top
+      saveEntries(entries);
+
+      form.reset();
+      document.getElementById("testDate").valueAsDate = new Date();
+      renderTable();
+    });
+
+    function deleteEntry(id) {
+      if (!confirm("Delete this QC entry?")) return;
+      const entries = loadEntries().filter(e => e.id !== id);
+      saveEntries(entries);
+      renderTable();
+    }
+
+    function exportCSV() {
+      const entries = loadEntries();
+      if (entries.length === 0) {
+        alert("No entries to export.");
+        return;
+      }
+
+      const headers = [
+        "Date of Test", "Lot No", "Crop / Variety", "Germination %",
+        "Field Emergence %", "Genetic Purity %", "Physical Purity %",
+        "Moisture %", "Status", "Remarks"
+      ];
+
+      const rows = entries.map(e => [
+        e.testDate,
+        e.lotNo,
+        e.crop,
+        e.germination,
+        e.fieldEmergence,
+        e.geneticPurity,
+        e.physicalPurity,
+        e.moisture,
+        getStatus(e),
+        e.remarks || ""
+      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+
+      const csv = [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `seed_qc_log_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    searchInput.addEventListener("input", renderTable);
+    renderTable();
+  </script>
+</body>
+</html>
