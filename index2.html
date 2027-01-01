@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Lot-wise Seed QC Tracker</title>
+  <title>Lot-wise Seed QC Tracker (Cloud)</title>
+  <!-- Load Supabase JavaScript Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --primary: #1e5631;
@@ -34,9 +36,20 @@
 
     .container { max-width: 1220px; margin: 0 auto; }
 
-    header { margin-bottom: 18px; }
+    header { margin-bottom: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
     header h1 { margin: 0 0 4px 0; color: var(--primary); font-size: 1.55rem; }
     header p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+
+    .status-pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--warn-bg);
+      color: var(--warn-text);
+    }
+    .status-pill.online { background: var(--ok-bg); color: var(--ok-text); }
+    .status-pill.error { background: var(--fail-bg); color: var(--fail-text); }
 
     .card {
       background: var(--card);
@@ -56,8 +69,6 @@
     }
 
     .field { display: flex; flex-direction: column; gap: 5px; }
-    .field.full { grid-column: 1 / -1; }
-
     label { font-size: 0.84rem; font-weight: 600; color: var(--text); }
     label .opt { font-weight: 400; color: var(--muted); font-size: 0.78rem; }
 
@@ -77,12 +88,7 @@
       box-shadow: 0 0 0 3px rgba(30, 86, 49, 0.12);
     }
 
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 16px;
-    }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 
     button {
       border: none;
@@ -92,6 +98,7 @@
       font-weight: 600;
       cursor: pointer;
     }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
 
     .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover { background: var(--primary-hover); }
@@ -112,40 +119,18 @@
 
     .toolbar input { max-width: 260px; }
     .stats { font-size: 0.84rem; color: var(--muted); }
-
     .table-wrap { overflow-x: auto; }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      min-width: 1020px;
-      font-size: 0.86rem;
-    }
-
-    th, td {
-      text-align: left;
-      padding: 10px 8px;
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-    }
-
+    table { width: 100%; border-collapse: collapse; min-width: 1020px; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th { background: #f5f8f6; color: var(--muted); font-weight: 600; }
 
-    .badge {
-      display: inline-block;
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 700;
-    }
-
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
     .badge-ok { background: var(--ok-bg); color: var(--ok-text); }
     .badge-warn { background: var(--warn-bg); color: var(--warn-text); }
     .badge-fail { background: var(--fail-bg); color: var(--fail-text); }
-
     .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
 
-    /* Modal styling */
     .modal-backdrop {
       display: none;
       position: fixed;
@@ -156,7 +141,6 @@
       padding: 16px;
       z-index: 100;
     }
-
     .modal-backdrop.open { display: flex; }
 
     .modal {
@@ -169,17 +153,9 @@
       padding: 20px;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
     }
-
-    .modal-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
     .modal-header h3 { margin: 0; color: var(--primary); font-size: 1.08rem; }
     .modal-close { background: transparent; color: var(--muted); font-size: 1.2rem; padding: 2px 8px; }
-
     .history-table { min-width: 100%; margin-top: 8px; }
 
     @media (max-width: 600px) {
@@ -192,8 +168,11 @@
 <body>
   <div class="container">
     <header>
-      <h1>Lot-wise Seed QC Tracker</h1>
-      <p>Log initial lot QC results, add multiple germination / field emergence checks over time, and update genetic purity later.</p>
+      <div>
+        <h1>Lot-wise Seed QC Tracker</h1>
+        <p>Cloud-synced via Supabase — entries saved on your phone appear instantly on your laptop.</p>
+      </div>
+      <div id="dbStatus" class="status-pill">Connecting...</div>
     </header>
 
     <!-- NEW LOT ENTRY FORM -->
@@ -205,42 +184,34 @@
             <label for="crop">1. Crop *</label>
             <input type="text" id="crop" placeholder="e.g., Wheat, Maize, Soybean" required />
           </div>
-
           <div class="field">
             <label for="variety">2. Variety *</label>
             <input type="text" id="variety" placeholder="e.g., GW-451" required />
           </div>
-
           <div class="field">
             <label for="lotNo">3. Lot Number *</label>
             <input type="text" id="lotNo" placeholder="e.g., LOT-2026-001" required />
           </div>
-
           <div class="field">
             <label for="moisture">4. Moisture (%) *</label>
             <input type="number" id="moisture" step="0.1" min="0" max="100" placeholder="e.g., 10.5" required />
           </div>
-
           <div class="field">
             <label for="testDate">5. Date of Test *</label>
             <input type="date" id="testDate" required />
           </div>
-
           <div class="field">
             <label for="germination">6. Germination (%) *</label>
             <input type="number" id="germination" step="0.1" min="0" max="100" placeholder="e.g., 88.0" required />
           </div>
-
           <div class="field">
             <label for="fieldEmergence">7. Field Emergence (%) <span class="opt">(optional)</span></label>
             <input type="number" id="fieldEmergence" step="0.1" min="0" max="100" placeholder="e.g., 84.0" />
           </div>
-
           <div class="field">
             <label for="odv">8. ODV <span class="opt">(count or %)</span></label>
             <input type="text" id="odv" placeholder="e.g., 0 or 2/kg" />
           </div>
-
           <div class="field">
             <label for="physicalPurity">9. Physical Purity *</label>
             <select id="physicalPurity" required>
@@ -248,15 +219,13 @@
               <option value="Not Ok">Not Ok</option>
             </select>
           </div>
-
           <div class="field">
             <label for="geneticPurity">10. Genetic Purity (%) <span class="opt">(can add later)</span></label>
             <input type="number" id="geneticPurity" step="0.1" min="0" max="100" placeholder="Leave blank if pending" />
           </div>
         </div>
-
         <div class="actions">
-          <button type="submit" class="btn-primary">Save New Lot</button>
+          <button type="submit" id="saveLotBtn" class="btn-primary">Save New Lot</button>
           <button type="reset" class="btn-secondary">Clear Form</button>
         </div>
       </form>
@@ -267,11 +236,12 @@
       <div class="toolbar">
         <div>
           <h2 style="margin-bottom: 2px;">Existing Lots (Latest QC Status)</h2>
-          <div class="stats" id="stats">0 lots recorded</div>
+          <div class="stats" id="stats">Loading from Supabase...</div>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
           <input type="text" id="searchInput" placeholder="Search crop, variety, or lot..." />
-          <button type="button" class="btn-secondary" onclick="exportCSV()">Export CSV (with History)</button>
+          <button type="button" class="btn-secondary" onclick="refreshLots()">Refresh</button>
+          <button type="button" class="btn-secondary" onclick="exportCSV()">Export CSV</button>
         </div>
       </div>
 
@@ -344,7 +314,7 @@
           </div>
         </div>
         <div class="actions">
-          <button type="submit" class="btn-primary">Save Update</button>
+          <button type="submit" id="saveUpdBtn" class="btn-primary">Save Update</button>
           <button type="button" class="btn-secondary" onclick="closeModal('updateModal')">Cancel</button>
         </div>
       </form>
@@ -366,26 +336,28 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "seed_qc_lots_v2";
+    // =========================================================
+    // SUPABASE CONNECTION CONFIG
+    // =========================================================
+    const SUPABASE_URL = "https://musqcqkrezobejatpblr.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_ZocpfUbtDi7Vdlx5r3DYkg_A2PlP7Ou";
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let allLots = [];
 
     const newLotForm = document.getElementById("newLotForm");
     const updateLotForm = document.getElementById("updateLotForm");
     const lotsTableBody = document.getElementById("lotsTableBody");
     const searchInput = document.getElementById("searchInput");
     const statsEl = document.getElementById("stats");
+    const dbStatus = document.getElementById("dbStatus");
 
     document.getElementById("testDate").valueAsDate = new Date();
 
-    function loadLots() {
-      try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-      } catch {
-        return [];
-      }
-    }
-
-    function saveLots(lots) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(lots));
+    function setStatus(text, type) {
+      dbStatus.innerText = text;
+      dbStatus.className = "status-pill" + (type ? " " + type : "");
     }
 
     function escapeHtml(str) {
@@ -397,24 +369,39 @@
     }
 
     function getLatestTest(lot) {
-      if (!lot.tests || lot.tests.length === 0) return {};
-      // Sort by date descending (latest on top)
-      const sorted = [...lot.tests].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      const tests = lot.qc_tests || [];
+      if (tests.length === 0) return {};
+      const sorted = [...tests].sort((a, b) => (b.test_date || "").localeCompare(a.test_date || ""));
       return sorted[0];
     }
 
-    function renderTable() {
-      const lots = loadLots();
-      const q = searchInput.value.trim().toLowerCase();
+    // Load all lots + linked test history from Supabase
+    async function refreshLots() {
+      const { data, error } = await db
+        .from("lots")
+        .select("*, qc_tests(*)")
+        .order("created_at", { ascending: false });
 
-      const filtered = lots.filter(l =>
-        l.crop.toLowerCase().includes(q) ||
-        l.variety.toLowerCase().includes(q) ||
-        l.lotNo.toLowerCase().includes(q)
+      if (error) {
+        setStatus("DB Error", "error");
+        statsEl.innerText = "Error loading data: " + error.message;
+        return;
+      }
+
+      allLots = data || [];
+      setStatus("Cloud Connected", "online");
+      renderTable();
+    }
+
+    function renderTable() {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = allLots.filter(l =>
+        (l.crop || "").toLowerCase().includes(q) ||
+        (l.variety || "").toLowerCase().includes(q) ||
+        (l.lot_no || "").toLowerCase().includes(q)
       );
 
-      statsEl.innerText = `${lots.length} lot(s) recorded` +
-        (q ? ` • ${filtered.length} matching` : "");
+      statsEl.innerText = `${allLots.length} lot(s) in cloud` + (q ? ` • ${filtered.length} matching` : "");
 
       if (filtered.length === 0) {
         lotsTableBody.innerHTML = `<tr><td colspan="11" class="empty">No lots found. Add your first lot above.</td></tr>`;
@@ -423,25 +410,25 @@
 
       lotsTableBody.innerHTML = filtered.map(lot => {
         const latest = getLatestTest(lot);
-        const ppBadge = lot.physicalPurity === "Ok"
+        const ppBadge = lot.physical_purity === "Ok"
           ? `<span class="badge badge-ok">Ok</span>`
           : `<span class="badge badge-fail">Not Ok</span>`;
 
-        const gpDisplay = lot.geneticPurity !== "" && lot.geneticPurity != null
-          ? `<span class="badge badge-ok">${escapeHtml(lot.geneticPurity)}%</span>`
+        const gpDisplay = lot.genetic_purity !== null && lot.genetic_purity !== undefined && lot.genetic_purity !== ""
+          ? `<span class="badge badge-ok">${escapeHtml(lot.genetic_purity)}%</span>`
           : `<span class="badge badge-warn">Pending</span>`;
 
-        const testCount = (lot.tests || []).length;
+        const testCount = (lot.qc_tests || []).length;
 
         return `
           <tr>
             <td>${escapeHtml(lot.crop)}</td>
             <td>${escapeHtml(lot.variety)}</td>
-            <td><strong>${escapeHtml(lot.lotNo)}</strong></td>
-            <td>${escapeHtml(lot.moisture)}%</td>
-            <td>${escapeHtml(latest.date || "-")}</td>
-            <td>${latest.germination !== "" && latest.germination != null ? escapeHtml(latest.germination) + "%" : "-"}</td>
-            <td>${latest.fieldEmergence !== "" && latest.fieldEmergence != null ? escapeHtml(latest.fieldEmergence) + "%" : "-"}</td>
+            <td><strong>${escapeHtml(lot.lot_no)}</strong></td>
+            <td>${lot.moisture !== null ? escapeHtml(lot.moisture) + "%" : "-"}</td>
+            <td>${escapeHtml(latest.test_date || "-")}</td>
+            <td>${latest.germination !== null && latest.germination !== undefined ? escapeHtml(latest.germination) + "%" : "-"}</td>
+            <td>${latest.field_emergence !== null && latest.field_emergence !== undefined ? escapeHtml(latest.field_emergence) + "%" : "-"}</td>
             <td>${escapeHtml(lot.odv || "-")}</td>
             <td>${ppBadge}</td>
             <td>${gpDisplay}</td>
@@ -455,118 +442,140 @@
       }).join("");
     }
 
-    // Add new lot
-    newLotForm.addEventListener("submit", function (e) {
+    // Add new lot + first test round
+    newLotForm.addEventListener("submit", async function (e) {
       e.preventDefault();
+      const btn = document.getElementById("saveLotBtn");
+      btn.disabled = true;
+      btn.innerText = "Saving...";
 
-      const lotNo = document.getElementById("lotNo").value.trim();
-      const lots = loadLots();
+      const gpVal = document.getElementById("geneticPurity").value.trim();
+      const feVal = document.getElementById("fieldEmergence").value.trim();
 
-      const exists = lots.some(l => l.lotNo.toLowerCase() === lotNo.toLowerCase());
-      if (exists) {
-        alert(`Lot Number "${lotNo}" already exists. Use "+ Update Test / GP" on that row instead.`);
+      const { data: insertedLot, error: lotError } = await db
+        .from("lots")
+        .insert([{
+          crop: document.getElementById("crop").value.trim(),
+          variety: document.getElementById("variety").value.trim(),
+          lot_no: document.getElementById("lotNo").value.trim(),
+          moisture: Number(document.getElementById("moisture").value),
+          odv: document.getElementById("odv").value.trim() || null,
+          physical_purity: document.getElementById("physicalPurity").value,
+          genetic_purity: gpVal !== "" ? Number(gpVal) : null
+        }])
+        .select()
+        .single();
+
+      if (lotError) {
+        alert("Could not save lot: " + lotError.message);
+        btn.disabled = false;
+        btn.innerText = "Save New Lot";
         return;
       }
 
-      const newLot = {
-        id: Date.now().toString(),
-        crop: document.getElementById("crop").value.trim(),
-        variety: document.getElementById("variety").value.trim(),
-        lotNo,
-        moisture: document.getElementById("moisture").value,
-        odv: document.getElementById("odv").value.trim(),
-        physicalPurity: document.getElementById("physicalPurity").value,
-        geneticPurity: document.getElementById("geneticPurity").value.trim(),
-        tests: [
-          {
-            date: document.getElementById("testDate").value,
-            germination: document.getElementById("germination").value,
-            fieldEmergence: document.getElementById("fieldEmergence").value
-          }
-        ]
-      };
+      const { error: testError } = await db
+        .from("qc_tests")
+        .insert([{
+          lot_id: insertedLot.id,
+          test_date: document.getElementById("testDate").value,
+          germination: Number(document.getElementById("germination").value),
+          field_emergence: feVal !== "" ? Number(feVal) : null
+        }]);
 
-      lots.unshift(newLot);
-      saveLots(lots);
+      if (testError) {
+        alert("Lot saved, but initial test failed: " + testError.message);
+      }
 
       newLotForm.reset();
       document.getElementById("testDate").valueAsDate = new Date();
-      renderTable();
+      btn.disabled = false;
+      btn.innerText = "Save New Lot";
+      await refreshLots();
     });
 
-    // Open Update modal
     function openUpdateModal(lotId) {
-      const lot = loadLots().find(l => l.id === lotId);
+      const lot = allLots.find(l => l.id === lotId);
       if (!lot) return;
 
       document.getElementById("updLotId").value = lot.id;
-      document.getElementById("updateModalTitle").innerText = `Update: ${lot.lotNo} (${lot.crop} - ${lot.variety})`;
+      document.getElementById("updateModalTitle").innerText = `Update: ${lot.lot_no} (${lot.crop} - ${lot.variety})`;
       document.getElementById("updTestDate").valueAsDate = new Date();
       document.getElementById("updGermination").value = "";
       document.getElementById("updFieldEmergence").value = "";
-      document.getElementById("updGeneticPurity").value = lot.geneticPurity || "";
-      document.getElementById("updMoisture").value = lot.moisture || "";
-      document.getElementById("updPhysicalPurity").value = lot.physicalPurity || "Ok";
+      document.getElementById("updGeneticPurity").value = lot.genetic_purity ?? "";
+      document.getElementById("updMoisture").value = lot.moisture ?? "";
+      document.getElementById("updPhysicalPurity").value = lot.physical_purity || "Ok";
       document.getElementById("updOdv").value = lot.odv || "";
 
       document.getElementById("updateModal").classList.add("open");
     }
 
-    // Save Update to existing lot
-    updateLotForm.addEventListener("submit", function (e) {
+    updateLotForm.addEventListener("submit", async function (e) {
       e.preventDefault();
-      const lotId = document.getElementById("updLotId").value;
-      const lots = loadLots();
-      const lot = lots.find(l => l.id === lotId);
-      if (!lot) return;
+      const btn = document.getElementById("saveUpdBtn");
+      btn.disabled = true;
+      btn.innerText = "Saving...";
 
-      const newDate = document.getElementById("updTestDate").value;
+      const lotId = document.getElementById("updLotId").value;
       const newGerm = document.getElementById("updGermination").value.trim();
       const newFE = document.getElementById("updFieldEmergence").value.trim();
+      const gpVal = document.getElementById("updGeneticPurity").value.trim();
+      const moistVal = document.getElementById("updMoisture").value.trim();
 
-      // Add a new dated test entry only if Germination or Field Emergence was entered
+      // 1. Add new test reading if provided
       if (newGerm !== "" || newFE !== "") {
-        lot.tests = lot.tests || [];
-        lot.tests.push({
-          date: newDate || new Date().toISOString().slice(0, 10),
-          germination: newGerm,
-          fieldEmergence: newFE
-        });
+        const { error: tErr } = await db.from("qc_tests").insert([{
+          lot_id: lotId,
+          test_date: document.getElementById("updTestDate").value || new Date().toISOString().slice(0, 10),
+          germination: newGerm !== "" ? Number(newGerm) : null,
+          field_emergence: newFE !== "" ? Number(newFE) : null
+        }]);
+        if (tErr) {
+          alert("Error adding test round: " + tErr.message);
+          btn.disabled = false;
+          btn.innerText = "Save Update";
+          return;
+        }
       }
 
-      // Update lot-level properties (including delayed Genetic Purity)
-      lot.geneticPurity = document.getElementById("updGeneticPurity").value.trim();
-      const updMoisture = document.getElementById("updMoisture").value.trim();
-      if (updMoisture !== "") lot.moisture = updMoisture;
-      lot.physicalPurity = document.getElementById("updPhysicalPurity").value;
-      lot.odv = document.getElementById("updOdv").value.trim();
+      // 2. Update lot-level details (GP, Moisture, Physical Purity, ODV)
+      const { error: lErr } = await db.from("lots").update({
+        genetic_purity: gpVal !== "" ? Number(gpVal) : null,
+        moisture: moistVal !== "" ? Number(moistVal) : null,
+        physical_purity: document.getElementById("updPhysicalPurity").value,
+        odv: document.getElementById("updOdv").value.trim() || null
+      }).eq("id", lotId);
 
-      saveLots(lots);
+      if (lErr) {
+        alert("Error updating lot: " + lErr.message);
+      }
+
+      btn.disabled = false;
+      btn.innerText = "Save Update";
       closeModal("updateModal");
-      renderTable();
+      await refreshLots();
     });
 
-    // Open History modal
     function openHistoryModal(lotId) {
-      const lot = loadLots().find(l => l.id === lotId);
+      const lot = allLots.find(l => l.id === lotId);
       if (!lot) return;
 
-      document.getElementById("historyModalTitle").innerText = `Test History: ${lot.lotNo}`;
-      const sorted = [...(lot.tests || [])].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      document.getElementById("historyModalTitle").innerText = `Test History: ${lot.lot_no}`;
+      const sorted = [...(lot.qc_tests || [])].sort((a, b) => (b.test_date || "").localeCompare(a.test_date || ""));
 
       const rows = sorted.map((t, i) => `
         <tr>
           <td>${sorted.length - i}</td>
-          <td>${escapeHtml(t.date || "-")}</td>
-          <td>${t.germination !== "" && t.germination != null ? escapeHtml(t.germination) + "%" : "-"}</td>
-          <td>${t.fieldEmergence !== "" && t.fieldEmergence != null ? escapeHtml(t.fieldEmergence) + "%" : "-"}</td>
+          <td>${escapeHtml(t.test_date || "-")}</td>
+          <td>${t.germination !== null && t.germination !== undefined ? escapeHtml(t.germination) + "%" : "-"}</td>
+          <td>${t.field_emergence !== null && t.field_emergence !== undefined ? escapeHtml(t.field_emergence) + "%" : "-"}</td>
         </tr>
       `).join("");
 
       document.getElementById("historyContent").innerHTML = `
         <p style="margin:0 0 10px 0; font-size:0.88rem; color:var(--muted);">
           <strong>${escapeHtml(lot.crop)}</strong> • ${escapeHtml(lot.variety)} •
-          Genetic Purity: <strong>${lot.geneticPurity !== "" ? escapeHtml(lot.geneticPurity) + "%" : "Pending"}</strong>
+          Genetic Purity: <strong>${lot.genetic_purity !== null ? escapeHtml(lot.genetic_purity) + "%" : "Pending"}</strong>
         </p>
         <div class="table-wrap">
           <table class="history-table">
@@ -590,16 +599,18 @@
       document.getElementById(id).classList.remove("open");
     }
 
-    function deleteLot(lotId) {
-      if (!confirm("Delete this lot and all its test history?")) return;
-      const lots = loadLots().filter(l => l.id !== lotId);
-      saveLots(lots);
-      renderTable();
+    async function deleteLot(lotId) {
+      if (!confirm("Delete this lot and all its test history from the cloud?")) return;
+      const { error } = await db.from("lots").delete().eq("id", lotId);
+      if (error) {
+        alert("Could not delete: " + error.message);
+        return;
+      }
+      await refreshLots();
     }
 
     function exportCSV() {
-      const lots = loadLots();
-      if (lots.length === 0) {
+      if (allLots.length === 0) {
         alert("No lots to export.");
         return;
       }
@@ -611,24 +622,24 @@
       ];
 
       const rows = [];
-      lots.forEach(lot => {
-        const tests = (lot.tests && lot.tests.length > 0)
-          ? [...lot.tests].sort((a, b) => (a.date || "").localeCompare(b.date || ""))
-          : [{ date: "", germination: "", fieldEmergence: "" }];
+      allLots.forEach(lot => {
+        const tests = (lot.qc_tests && lot.qc_tests.length > 0)
+          ? [...lot.qc_tests].sort((a, b) => (a.test_date || "").localeCompare(b.test_date || ""))
+          : [{ test_date: "", germination: "", field_emergence: "" }];
 
         tests.forEach(t => {
           rows.push([
             lot.crop,
             lot.variety,
-            lot.lotNo,
-            lot.moisture,
-            t.date,
-            t.germination,
-            t.fieldEmergence,
-            lot.odv,
-            lot.physicalPurity,
-            lot.geneticPurity || "Pending"
-          ].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","));
+            lot.lot_no,
+            lot.moisture ?? "",
+            t.test_date ?? "",
+            t.germination ?? "",
+            t.field_emergence ?? "",
+            lot.odv ?? "",
+            lot.physical_purity ?? "",
+            lot.genetic_purity ?? "Pending"
+          ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
         });
       });
 
@@ -638,13 +649,13 @@
 
       const link = document.createElement("a");
       link.href = url;
-      link.download = `seed_qc_history_${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = `seed_qc_cloud_export_${new Date().toISOString().slice(0, 10)}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     }
 
     searchInput.addEventListener("input", renderTable);
-    renderTable();
+    refreshLots();
   </script>
 </body>
 </html>
