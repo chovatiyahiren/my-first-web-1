@@ -3,83 +3,144 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Seed Inventory Management ERP</title>
+  <title>SeedFlow ERP — Inventory, QC & Manufacturing</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --primary: #1b4d3e;
-      --primary-light: #276754;
-      --bg: #f1f5f3;
+      --primary: #14532d;
+      --primary-light: #166534;
+      --bg: #f1f5f9;
       --card: #ffffff;
-      --border: #d5e0db;
-      --text: #1c2824;
-      --muted: #5b6d66;
-      --ok-bg: #e6f4ea; --ok-text: #137333;
-      --warn-bg: #fef7e0; --warn-text: #b06000;
-      --fail-bg: #fce8e6; --fail-text: #c5221f;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --ok-bg: #dcfce7;
+      --ok-text: #166534;
+      --warn-bg: #fef9c3;
+      --warn-text: #854d0e;
+      --fail-bg: #fee2e2;
+      --fail-text: #991b1b;
+      --info-bg: #e0f2fe;
+      --info-text: #075985;
     }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+
+    /* Auth Overlay */
+    #authOverlay {
+      position: fixed; inset: 0; background: var(--primary);
+      display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 16px;
+    }
+    .auth-box {
+      background: #fff; padding: 28px; border-radius: 14px; width: 100%; max-width: 380px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.25);
+    }
+    .auth-box h2 { margin: 0 0 6px; color: var(--primary); }
+    .auth-box p { margin: 0 0 18px; color: var(--muted); font-size: 0.88rem; }
+    .auth-err {
+      color: var(--fail-text); background: var(--fail-bg); padding: 8px 10px;
+      border-radius: 6px; font-size: 0.82rem; margin-bottom: 12px; display: none;
+    }
+
+    /* Layout */
     .layout { display: flex; min-height: 100vh; }
-    .sidebar { width: 230px; background: var(--primary); color: #fff; padding: 18px 12px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
-    .brand { font-size: 1.15rem; font-weight: 700; padding: 6px 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.15); margin-bottom: 8px; }
+    .sidebar {
+      width: 240px; background: var(--primary); color: #fff; padding: 18px 12px;
+      display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;
+    }
+    .brand { font-size: 1.2rem; font-weight: 700; padding: 6px 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.16); margin-bottom: 8px; }
     .brand small { display: block; font-size: 0.72rem; font-weight: 400; opacity: 0.8; margin-top: 2px; }
-    .nav-btn { background: transparent; color: rgba(255,255,255,0.88); border: none; text-align: left; padding: 10px 12px; border-radius: 8px; font-size: 0.9rem; cursor: pointer; font-weight: 500; }
+    .nav-btn {
+      background: transparent; color: rgba(255,255,255,0.88); border: none; text-align: left;
+      padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 500;
+    }
     .nav-btn:hover, .nav-btn.active { background: rgba(255,255,255,0.16); color: #fff; }
     .main { flex: 1; padding: 20px; overflow-x: hidden; }
     .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
-    .topbar h1 { margin: 0; font-size: 1.4rem; color: var(--primary); }
-    .pill { padding: 5px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: var(--warn-bg); color: var(--warn-text); }
+    .topbar h1 { margin: 0; font-size: 1.35rem; color: var(--primary); }
+
+    /* UI Elements */
+    .pill { padding: 5px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; background: #e2e8f0; color: var(--text); }
     .pill.online { background: var(--ok-bg); color: var(--ok-text); }
     .pill.error { background: var(--fail-bg); color: var(--fail-text); }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); }
-    .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--primary); }
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
-    .kpi .label { font-size: 0.78rem; color: var(--muted); }
-    .kpi .val { font-size: 1.5rem; font-weight: 700; color: var(--primary); margin-top: 4px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-    .field { display: flex; flex-direction: column; gap: 4px; }
-    label { font-size: 0.8rem; font-weight: 600; }
-    input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; font-size: 0.88rem; font-family: inherit; background: #fff; }
-    input:focus, select:focus { outline: none; border-color: var(--primary); }
-    .btn { border: none; border-radius: 7px; padding: 9px 16px; font-size: 0.86rem; font-weight: 600; cursor: pointer; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-light); }
-    .btn-sec { background: #e6eee9; color: var(--text); }
-    .btn-del { background: var(--fail-bg); color: var(--fail-text); padding: 4px 8px; font-size: 0.76rem; }
-    .table-wrap { overflow-x: auto; margin-top: 10px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 720px; }
-    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { background: #f4f8f6; color: var(--muted); font-weight: 600; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; display: inline-block; }
+    .badge.pass { background: var(--ok-bg); color: var(--ok-text); }
+    .badge.fail { background: var(--fail-bg); color: var(--fail-text); }
+    .badge.pending { background: var(--warn-bg); color: var(--warn-text); }
+    .badge.info { background: var(--info-bg); color: var(--info-text); }
+
     .section { display: none; }
     .section.active { display: block; }
-    .badge { padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; }
-    .b-in { background: var(--ok-bg); color: var(--ok-text); }
-    .b-out { background: var(--fail-bg); color: var(--fail-text); }
-    .b-mid { background: var(--warn-bg); color: var(--warn-text); }
-    @media (max-width: 768px) {
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 18px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--primary); }
+    .card h3 { margin: 14px 0 8px; font-size: 0.92rem; color: var(--text); }
+
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .kpi .label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+    .kpi .val { font-size: 1.45rem; font-weight: 700; color: var(--primary); margin-top: 4px; }
+
+    /* Sub-tabs */
+    .subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .subtab {
+      background: #e2e8f0; color: var(--text); border: none; padding: 7px 14px;
+      border-radius: 8px; font-size: 0.84rem; font-weight: 600; cursor: pointer;
+    }
+    .subtab.active { background: var(--primary); color: #fff; }
+    .subpane { display: none; }
+    .subpane.active { display: block; }
+
+    /* Forms & Buttons */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+    .field input, .field select, .field textarea {
+      padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.86rem; background: #fff;
+    }
+    .field input[readonly] { background: #f8fafc; font-weight: 600; }
+    .btn {
+      padding: 8px 14px; border: none; border-radius: 8px; font-weight: 600;
+      font-size: 0.84rem; cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-light); }
+    .btn-sec { background: #e2e8f0; color: var(--text); }
+    .btn-del { background: var(--fail-bg); color: var(--fail-text); padding: 5px 10px; font-size: 0.78rem; }
+
+    /* Manufacturing Split (Tally Style) */
+    .mfg-layout { display: grid; grid-template-columns: 1fr 270px; gap: 16px; align-items: start; }
+    .fg-sidebar {
+      background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+      position: sticky; top: 16px; max-height: 82vh; overflow-y: auto;
+    }
+    .fg-item {
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px;
+      cursor: pointer; font-size: 0.82rem;
+    }
+    .fg-item:hover, .fg-item.selected { background: var(--ok-bg); border-color: var(--primary); font-weight: 600; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { background: #f8fafc; color: var(--muted); font-weight: 700; font-size: 0.76rem; text-transform: uppercase; }
+    tr:hover td { background: #f8fafc; }
+
+    @media (max-width: 900px) {
       .layout { flex-direction: column; }
       .sidebar { width: 100%; flex-direction: row; overflow-x: auto; padding: 10px; }
       .brand { display: none; }
       .nav-btn { white-space: nowrap; }
+      .mfg-layout { grid-template-columns: 1fr; }
     }
-    /* Auth Login Overlay */
-    #authOverlay {
-     position: fixed; inset: 0; background: var(--primary);
-     display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 16px;
-   }
-   .auth-box {
-    background: #fff; padding: 28px; border-radius: 14px; width: 100%; max-width: 380px;
-    box-shadow: 0 12px 32px rgba(0,0,0,0.25);
-   }
-   .auth-box h2 { margin: 0 0 6px; color: var(--primary); }
-   .auth-box p { margin: 0 0 18px; color: var(--muted); font-size: 0.88rem; }
-   .auth-err { color: var(--fail-text); background: var(--fail-bg); padding: 8px 10px; border-radius: 6px; font-size: 0.82rem; margin-bottom: 12px; display: none; }
-</style>
+  </style>
 </head>
 <body>
-  <!-- Login Screen -->
+
+<!-- AUTH LOGIN OVERLAY -->
 <div id="authOverlay">
   <div class="auth-box">
     <h2>SeedFlow ERP Login</h2>
@@ -98,22 +159,25 @@
     </form>
   </div>
 </div>
+
 <div class="layout">
   <aside class="sidebar">
-    <div class="brand">SeedFlow ERP<small>Inventory &amp; Processing</small></div>
-    <button class="nav-btn active" onclick="showTab('dashboard', this)">Dashboard &amp; Stock</button>
-    <button class="nav-btn" onclick="showTab('movements', this)">Inward / Outward</button>
-    <button class="nav-btn" onclick="showTab('processing', this)">Processing &amp; Consumption</button>
-    <button class="nav-btn" onclick="showTab('items', this)">SKU &amp; Item Master</button>
-    <button class="nav-btn" onclick="showTab('masters', this)">Godowns, Parties &amp; Crops</button>
-    <button class="nav-btn" onclick="showTab('users', this)">Users &amp; Roles</button>
+    <div class="brand">SeedFlow ERP<small>Inventory • QC • Production</small></div>
+    <button class="nav-btn active" onclick="showSection('dashboard', this)">Dashboard</button>
+    <button class="nav-btn" onclick="showSection('stockJournal', this)">Stock Journal</button>
+    <button class="nav-btn" onclick="showSection('mfgJournal', this)">Manufacturing Journal</button>
+    <button class="nav-btn" onclick="showSection('qcqa', this)">QC &amp; QA</button>
+    <button class="nav-btn" onclick="showSection('itemMaster', this)">Item Master</button>
+    <button class="nav-btn" onclick="showSection('config', this)">Configuration</button>
+    <button class="nav-btn" onclick="showSection('userConfig', this)">User Configuration</button>
+    <button class="nav-btn" onclick="showSection('bulkUpload', this)">Bulk Uploads</button>
   </aside>
 
   <main class="main">
     <div class="topbar">
       <h1 id="pageTitle">Dashboard &amp; Live Stock</h1>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <button class="btn btn-sec" onclick="loadAllData()">Refresh Data</button>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-sec" onclick="loadAllData()">Refresh</button>
         <span id="userBadge" style="font-size:0.8rem;color:var(--muted);font-weight:600;"></span>
         <button class="btn btn-del" id="logoutBtn" style="display:none;" onclick="logoutUser()">Logout</button>
         <span id="dbStatus" class="pill">Connecting...</span>
@@ -123,236 +187,523 @@
     <!-- 1. DASHBOARD -->
     <section id="dashboard" class="section active">
       <div class="kpis">
-        <div class="kpi"><div class="label">Godowns / Plants</div><div class="val" id="kGodowns">0</div></div>
-        <div class="kpi"><div class="label">Standard SKUs / Items</div><div class="val" id="kItems">0</div></div>
-        <div class="kpi"><div class="label">Inward / Outward Entries</div><div class="val" id="kMoves">0</div></div>
-        <div class="kpi"><div class="label">Processing Runs</div><div class="val" id="kProc">0</div></div>
+        <div class="kpi"><div class="label">Total Seed Stock (Net)</div><div class="val" id="kpiSeedQty">0</div></div>
+        <div class="kpi"><div class="label">Available Active Lots</div><div class="val" id="kpiLots">0</div></div>
+        <div class="kpi"><div class="label">QC Passed Lots</div><div class="val" id="kpiQcPass">0</div></div>
+        <div class="kpi"><div class="label">Failed / Rejected Lots</div><div class="val" id="kpiQcFail">0</div></div>
+        <div class="kpi"><div class="label">Non-Seed Items Qty</div><div class="val" id="kpiNonSeed">0</div></div>
       </div>
+
       <div class="card">
-        <h2>Live Godown-wise Stock Ledger</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <h2 style="margin:0;">Crop / Variety-Wise Live Stock</h2>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="dashSearch" placeholder="Search crop, variety, lot..." oninput="renderDashboard()" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;" />
+            <select id="dashStageFilter" onchange="renderDashboard()" style="padding:6px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+              <option value="">All Stages</option>
+              <option>Raw Seed</option><option>Clean Seed</option><option>Finish Good</option>
+              <option>Wet Cob</option><option>Gin Seed</option><option>Sales Return</option>
+            </select>
+          </div>
+        </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Godown</th><th>SKU</th><th>Item Name</th><th>Category</th><th>Inward</th><th>Outward</th><th>Consumed</th><th>Net Stock</th><th>UOM</th></tr></thead>
-            <tbody id="stockTable"></tbody>
+            <thead>
+              <tr><th>Crop</th><th>Variety</th><th>Stage</th><th>Lot No</th><th>Warehouse</th><th>Bags</th><th>Net Qty</th><th>QC Status</th><th>Germ %</th><th>GOT %</th></tr>
+            </thead>
+            <tbody id="dashTableBody"></tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- 2. INWARD / OUTWARD -->
-    <section id="movements" class="section">
-      <div class="card">
-        <h2>New Inward / Outward / Sales Return Entry</h2>
-        <form id="moveForm">
+    <!-- 2. STOCK JOURNAL (5 Sections) -->
+    <section id="stockJournal" class="section">
+      <div class="subtabs">
+        <button class="subtab active" onclick="showSub('sj', 'sj-seed-grn', this)">Seed GRN</button>
+        <button class="subtab" onclick="showSub('sj', 'sj-internal', this)">Internal Stock Transfer</button>
+        <button class="subtab" onclick="showSub('sj', 'sj-cfa', this)">CFA Stock Transfer</button>
+        <button class="subtab" onclick="showSub('sj', 'sj-nonseed', this)">Non-Seed GRN</button>
+        <button class="subtab" onclick="showSub('sj', 'sj-invoice', this)">Generate Invoice</button>
+      </div>
+
+      <!-- 2.1 Seed GRN -->
+      <div id="sj-seed-grn" class="subpane active sj-pane card">
+        <h2>Seed GRN (Goods Receipt Note)</h2>
+        <form onsubmit="saveStockTxn(event, 'SEED_GRN')">
           <div class="grid">
-            <div class="field"><label>Type *</label>
-              <select id="mType" required>
-                <option>Inward</option><option>Outward</option>
-                <option>Transfer In</option><option>Transfer Out</option>
-                <option>Sales Return</option>
+            <div class="field"><label>Receipt Date</label><input type="date" id="sgRecDate" required /></div>
+            <div class="field"><label>DC Date</label><input type="date" id="sgDcDate" /></div>
+            <div class="field"><label>DC No</label><input type="text" id="sgDcNo" /></div>
+            <div class="field"><label>Supplier / Vendor</label><select id="sgVendor"></select></div>
+            <div class="field"><label>From Location</label><input type="text" id="sgFromLoc" /></div>
+            <div class="field"><label>Crop</label><select id="sgCrop" onchange="filterVarieties('sgCrop','sgVariety')"></select></div>
+            <div class="field"><label>Variety</label><select id="sgVariety"></select></div>
+            <div class="field"><label>Production Code</label><input type="text" id="sgProdCode" /></div>
+            <div class="field"><label>Stage</label>
+              <select id="sgStage">
+                <option>Raw Seed</option><option>Clean Seed</option><option>Finish Good</option>
+                <option>Wet Cob</option><option>Gin Seed</option><option>Sales Return</option>
               </select>
             </div>
-            <div class="field"><label>Date *</label><input type="date" id="mDate" required /></div>
-            <div class="field"><label>DOC / DC No.</label><input type="text" id="mDoc" placeholder="e.g., 254/A" /></div>
-            <div class="field"><label>Godown *</label><select id="mGodown" required></select></div>
-            <div class="field"><label>Party / Vendor / Organizer</label><select id="mParty"></select></div>
-            <div class="field"><label>SKU / Item *</label><select id="mItem" required></select></div>
-            <div class="field"><label>Lot No. / Batch No.</label><input type="text" id="mLot" placeholder="e.g., KH261509" /></div>
-            <div class="field"><label>Seed Stage</label>
-              <select id="mStage"><option>Raw</option><option>Processed</option><option>Packed</option><option>SR-Bulk</option><option>N/A (Non-Seed)</option></select>
+            <div class="field"><label>Lot No.</label><input type="text" id="sgLot" required /></div>
+            <div class="field"><label>No. of Bags</label><input type="number" step="0.01" id="sgBags" /></div>
+            <div class="field"><label>Quantity (Kg/Nos)</label><input type="number" step="0.01" id="sgQty" required oninput="calcAmt('sgQty','sgRate','sgAmt')" /></div>
+            <div class="field"><label>Rate</label><input type="number" step="0.01" id="sgRate" oninput="calcAmt('sgQty','sgRate','sgAmt')" /></div>
+            <div class="field"><label>Amount (Auto)</label><input type="number" id="sgAmt" readonly /></div>
+            <div class="field"><label>Receipt By</label><input type="text" id="sgRecBy" /></div>
+            <div class="field"><label>Receipt At (Warehouse)</label><select id="sgGodown" required></select></div>
+          </div>
+          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save Seed GRN</button></div>
+        </form>
+      </div>
+
+      <!-- 2.2 Internal Stock Transfer -->
+      <div id="sj-internal" class="subpane sj-pane card">
+        <h2>Internal Stock Transfer</h2>
+        <form onsubmit="saveStockTxn(event, 'INTERNAL_TRANSFER')">
+          <div class="grid">
+            <div class="field"><label>Receipt Date</label><input type="date" id="itRecDate" required /></div>
+            <div class="field"><label>DC Date</label><input type="date" id="itDcDate" /></div>
+            <div class="field"><label>DC No</label><input type="text" id="itDcNo" /></div>
+            <div class="field"><label>From Godown</label><select id="itFromGodown" required></select></div>
+            <div class="field"><label>From Location</label><input type="text" id="itFromLoc" /></div>
+            <div class="field"><label>Crop</label><select id="itCrop" onchange="filterVarieties('itCrop','itVariety')"></select></div>
+            <div class="field"><label>Variety</label><select id="itVariety"></select></div>
+            <div class="field"><label>Production Code</label><input type="text" id="itProdCode" /></div>
+            <div class="field"><label>Stage</label>
+              <select id="itStage"><option>Raw Seed</option><option>Clean Seed</option><option>Finish Good</option><option>Wet Cob</option></select>
             </div>
-            <div class="field"><label>No. of Bags</label><input type="number" step="1" id="mBags" value="0" /></div>
-            <div class="field"><label>Quantity *</label><input type="number" step="0.01" id="mQty" required /></div>
-            <div class="field"><label>Moisture %</label><input type="number" step="0.1" id="mMoist" /></div>
-            <div class="field"><label>Truck No. / LR No.</label><input type="text" id="mTruck" placeholder="e.g., GJ09AB1234" /></div>
+            <div class="field"><label>Lot No.</label><input type="text" id="itLot" required onblur="autofillStockRate('itLot','itRate','itQty','itAmt')" /></div>
+            <div class="field"><label>No. of Bags</label><input type="number" step="0.01" id="itBags" /></div>
+            <div class="field"><label>Quantity</label><input type="number" step="0.01" id="itQty" required oninput="calcAmt('itQty','itRate','itAmt')" /></div>
+            <div class="field"><label>Rate (Auto from Stock)</label><input type="number" step="0.01" id="itRate" readonly /></div>
+            <div class="field"><label>Amount (Auto)</label><input type="number" id="itAmt" readonly /></div>
+            <div class="field"><label>Receipt By</label><input type="text" id="itRecBy" /></div>
+            <div class="field"><label>Receipt At (Warehouse)</label><select id="itToGodown" required></select></div>
           </div>
-          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save Transaction</button></div>
+          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save Internal Transfer</button></div>
         </form>
       </div>
+
+      <!-- 2.3 CFA Stock Transfer -->
+      <div id="sj-cfa" class="subpane sj-pane card">
+        <h2>CFA Stock Transfer <small style="color:var(--fail-text);font-weight:500;">(Deducted from Net Available Stock)</small></h2>
+        <form onsubmit="saveStockTxn(event, 'CFA_TRANSFER')">
+          <div class="grid">
+            <div class="field"><label>Receipt Date</label><input type="date" id="cfaRecDate" required /></div>
+            <div class="field"><label>DC Date</label><input type="date" id="cfaDcDate" /></div>
+            <div class="field"><label>DC No</label><input type="text" id="cfaDcNo" /></div>
+            <div class="field"><label>From Godown</label><select id="cfaFromGodown" required></select></div>
+            <div class="field"><label>From Location</label><input type="text" id="cfaFromLoc" /></div>
+            <div class="field"><label>Crop</label><select id="cfaCrop" onchange="filterVarieties('cfaCrop','cfaVariety')"></select></div>
+            <div class="field"><label>Variety</label><select id="cfaVariety"></select></div>
+            <div class="field"><label>Production Code</label><input type="text" id="cfaProdCode" /></div>
+            <div class="field"><label>Stage</label>
+              <select id="cfaStage"><option>Raw Seed</option><option>Clean Seed</option><option>Finish Good</option><option>Wet Cob</option></select>
+            </div>
+            <div class="field"><label>Lot No.</label><input type="text" id="cfaLot" required onblur="autofillStockRate('cfaLot','cfaRate','cfaQty','cfaAmt')" /></div>
+            <div class="field"><label>No. of Bags</label><input type="number" step="0.01" id="cfaBags" /></div>
+            <div class="field"><label>Quantity</label><input type="number" step="0.01" id="cfaQty" required oninput="calcAmt('cfaQty','cfaRate','cfaAmt')" /></div>
+            <div class="field"><label>Rate (Auto from Stock)</label><input type="number" step="0.01" id="cfaRate" readonly /></div>
+            <div class="field"><label>Amount (Auto)</label><input type="number" id="cfaAmt" readonly /></div>
+            <div class="field"><label>Receipt By</label><input type="text" id="cfaRecBy" /></div>
+            <div class="field"><label>Receipt At (CFA Warehouse)</label><select id="cfaToGodown" required></select></div>
+          </div>
+          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save CFA Transfer</button></div>
+        </form>
+      </div>
+
+      <!-- 2.4 Non-Seed GRN -->
+      <div id="sj-nonseed" class="subpane sj-pane card">
+        <h2>Non-Seed / Other Inventory GRN</h2>
+        <form onsubmit="saveStockTxn(event, 'NON_SEED_GRN')">
+          <div class="grid">
+            <div class="field"><label>Receipt Date</label><input type="date" id="nsRecDate" required /></div>
+            <div class="field"><label>DC Date</label><input type="date" id="nsDcDate" /></div>
+            <div class="field"><label>DC No</label><input type="text" id="nsDcNo" /></div>
+            <div class="field"><label>Supplier / Vendor</label><select id="nsVendor"></select></div>
+            <div class="field"><label>From Location</label><input type="text" id="nsFromLoc" /></div>
+            <div class="field"><label>Item Name (Packing / Chemical / etc.)</label><select id="nsItem" required></select></div>
+            <div class="field"><label>No. of Bags / Packs</label><input type="number" step="0.01" id="nsBags" /></div>
+            <div class="field"><label>Quantity</label><input type="number" step="0.01" id="nsQty" required oninput="calcAmt('nsQty','nsRate','nsAmt')" /></div>
+            <div class="field"><label>Rate</label><input type="number" step="0.01" id="nsRate" oninput="calcAmt('nsQty','nsRate','nsAmt')" /></div>
+            <div class="field"><label>Amount (Auto)</label><input type="number" id="nsAmt" readonly /></div>
+            <div class="field"><label>Receipt By</label><input type="text" id="nsRecBy" /></div>
+            <div class="field"><label>Receipt At (Warehouse)</label><select id="nsGodown" required></select></div>
+          </div>
+          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save Non-Seed GRN</button></div>
+        </form>
+      </div>
+
+      <!-- 2.5 Generate Invoice -->
+      <div id="sj-invoice" class="subpane sj-pane card">
+        <h2>Generate Invoice (Dispatch / Outward)</h2>
+        <form onsubmit="saveStockTxn(event, 'INVOICE')">
+          <div class="grid">
+            <div class="field"><label>Receipt / Dispatch Date</label><input type="date" id="invRecDate" required /></div>
+            <div class="field"><label>DC Date</label><input type="date" id="invDcDate" /></div>
+            <div class="field"><label>DC No</label><input type="text" id="invDcNo" /></div>
+            <div class="field"><label>Invoice No</label><input type="text" id="invNo" required /></div>
+            <div class="field"><label>Invoice Date</label><input type="date" id="invDate" required /></div>
+            <div class="field"><label>Customer / Party</label><select id="invParty"></select></div>
+            <div class="field"><label>From Godown</label><select id="invGodown" required></select></div>
+            <div class="field"><label>Item Name</label><select id="invItem"></select></div>
+            <div class="field"><label>Lot No.</label><input type="text" id="invLot" /></div>
+            <div class="field"><label>No. of Bags</label><input type="number" step="0.01" id="invBags" /></div>
+            <div class="field"><label>Quantity</label><input type="number" step="0.01" id="invQty" required oninput="calcAmt('invQty','invRate','invAmt')" /></div>
+            <div class="field"><label>Rate</label><input type="number" step="0.01" id="invRate" oninput="calcAmt('invQty','invRate','invAmt')" /></div>
+            <div class="field"><label>Amount (Auto)</label><input type="number" id="invAmt" readonly /></div>
+            <div class="field"><label>Terms of Delivery</label><input type="text" id="invTerms" /></div>
+            <div class="field"><label>Mode of Transport</label><input type="text" id="invMode" /></div>
+            <div class="field"><label>Vehicle No</label><input type="text" id="invVeh" /></div>
+            <div class="field"><label>LR No</label><input type="text" id="invLr" /></div>
+          </div>
+          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Generate &amp; Save Invoice</button></div>
+        </form>
+      </div>
+
       <div class="card">
-        <h2>Recent Transactions</h2>
+        <h2>Recent Stock Journal Entries</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Date</th><th>Type</th><th>DOC</th><th>Godown</th><th>Item (SKU)</th><th>Lot No</th><th>Bags</th><th>Qty</th><th>Stage</th><th>Del</th></tr></thead>
-            <tbody id="movesTable"></tbody>
+            <thead><tr><th>Date</th><th>Type</th><th>Crop / Variety / Item</th><th>Lot No</th><th>Qty</th><th>Amount</th><th>Warehouse</th></tr></thead>
+            <tbody id="sjHistoryBody"></tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- 3. PROCESSING & CONSUMPTION -->
-    <section id="processing" class="section">
-      <div class="card">
-        <h2>Processing &amp; Packing Run (with Auto Loss Calc)</h2>
-        <form id="procForm">
-          <div class="grid">
-            <div class="field"><label>Date *</label><input type="date" id="pDate" required /></div>
-            <div class="field"><label>Plant / Godown *</label><select id="pGodown" required></select></div>
-            <div class="field"><label>Crop *</label><input type="text" id="pCrop" placeholder="e.g., Improved Paddy" required /></div>
-            <div class="field"><label>Variety *</label><input type="text" id="pVar" placeholder="e.g., SRV-10" required /></div>
-            <div class="field"><label>Input Lot No. *</label><input type="text" id="pInLot" required /></div>
-            <div class="field"><label>Input Qty (Kg) *</label><input type="number" step="0.01" id="pInQty" required /></div>
-            <div class="field"><label>Output Lot No.</label><input type="text" id="pOutLot" /></div>
-            <div class="field"><label>Pack Size</label><input type="text" id="pPack" placeholder="e.g., 3kg" /></div>
-            <div class="field"><label>Good Seed (Kg) *</label><input type="number" step="0.01" id="pGood" required /></div>
-            <div class="field"><label>Rejection (Kg)</label><input type="number" step="0.01" id="pRej" value="0" /></div>
-            <div class="field"><label>Consume Item (Chem/Pack)</label><select id="pConsItem"></select></div>
-            <div class="field"><label>Consumed Qty</label><input type="number" step="0.01" id="pConsQty" value="0" /></div>
+    <!-- 3. MANUFACTURING JOURNAL (Dynamic Multi-Lot Selection + QC + Tally Sidebar) -->
+    <section id="mfgJournal" class="section">
+      <div class="mfg-layout">
+        <div>
+          <div class="card">
+            <h2>Manufacturing Journal (Processing &amp; Consumption)</h2>
+            <div class="grid">
+              <div class="field"><label>Date</label><input type="date" id="mfgDate" required /></div>
+              <div class="field"><label>Plant / Godown</label><select id="mfgPlant"></select></div>
+              <div class="field"><label>Crop</label><select id="mfgCrop" onchange="filterVarieties('mfgCrop','mfgVariety'); renderMfgLotPicker();"></select></div>
+              <div class="field"><label>Variety</label><select id="mfgVariety" onchange="renderMfgLotPicker();"></select></div>
+              <div class="field"><label>Selected Finish Product</label><input type="text" id="mfgFgName" readonly placeholder="Pick from right sidebar →" /></div>
+              <div class="field"><label>Output Lot No.</label><input type="text" id="mfgOutLot" placeholder="e.g. FG-2027-001" /></div>
+              <div class="field"><label>Output Qty (Kg)</label><input type="number" step="0.01" id="mfgOutQty" placeholder="0" /></div>
+              <div class="field"><label>By-Product (Name &amp; Qty)</label><input type="text" id="mfgByProduct" placeholder="e.g. Husk 120kg" /></div>
+            </div>
           </div>
-          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save Processing Run</button></div>
-        </form>
-      </div>
-      <div class="card">
-        <h2>Processing History</h2>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Date</th><th>Godown</th><th>Crop / Variety</th><th>In Lot</th><th>In Kg</th><th>Good Kg</th><th>Rej Kg</th><th>Loss Kg</th><th>Out Lot</th></tr></thead>
-            <tbody id="procTable"></tbody>
-          </table>
+
+          <!-- Dynamic Input Lots with QC Parameters -->
+          <div class="card">
+            <h2>1. Select Input Lots (Live Stock + QC Results)</h2>
+            <p style="margin:0 0 10px;color:var(--muted);font-size:0.82rem;">Shows all available lots (Fresh, Old Stock, Sales Return) for the chosen Crop &amp; Variety. Tick multiple lots to blend into one Output Lot.</p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Pick</th><th>Lot No</th><th>Stage / Type</th><th>Avail Qty</th><th>QC Status</th><th>Germ %</th><th>GOT %</th><th>Purity %</th><th>Use Qty</th></tr>
+                </thead>
+                <tbody id="mfgLotPickerBody">
+                  <tr><td colspan="9" style="color:var(--muted);">Select a Crop &amp; Variety above to load available lots...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Packing Materials & Chemicals Consumption -->
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2 style="margin:0;">2. Packing Materials &amp; Chemicals Consumed</h2>
+              <button type="button" class="btn btn-sec" onclick="addConsumableRow()">+ Add Material</button>
+            </div>
+            <div id="mfgConsumablesWrap" style="margin-top:10px;"></div>
+            <div style="margin-top:14px;">
+              <button type="button" class="btn btn-primary" onclick="saveManufacturingRun()">Post Manufacturing Journal</button>
+            </div>
+          </div>
         </div>
+
+        <!-- Tally-style Finished Product Sidebar -->
+        <aside class="fg-sidebar">
+          <h3 style="margin:0 0 8px;color:var(--primary);">Finish Product Codes</h3>
+          <input type="text" id="fgSearch" placeholder="Filter FG..." oninput="renderFgSidebar()" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:10px;" />
+          <div id="fgSidebarList"></div>
+        </aside>
       </div>
     </section>
 
-    <!-- 4. SKU & ITEM MASTER -->
-    <section id="items" class="section">
+    <!-- 4. QC & QA MODULE -->
+    <section id="qcqa" class="section">
       <div class="card">
-        <h2>Create Standard Item / Auto-Generate SKU</h2>
-        <form id="itemForm">
+        <h2>Add / Update Lot QC Parameters</h2>
+        <form onsubmit="saveQcResult(event)">
           <div class="grid">
-            <div class="field"><label>Category *</label>
-              <select id="iCat" required>
-                <option>Seed</option><option>Packing Material</option><option>Chemical</option><option>Polymer</option>
+            <div class="field"><label>Crop</label><select id="qcCrop" onchange="filterVarieties('qcCrop','qcVariety')"></select></div>
+            <div class="field"><label>Variety</label><select id="qcVariety"></select></div>
+            <div class="field"><label>Lot No.</label><input type="text" id="qcLot" required placeholder="Exact Lot No." /></div>
+            <div class="field"><label>Test Date</label><input type="date" id="qcDate" required /></div>
+            <div class="field"><label>QC Status</label>
+              <select id="qcStatus">
+                <option value="Pass">Pass</option>
+                <option value="Fail">Fail</option>
+                <option value="Pending">Pending</option>
+                <option value="Field Rejected">Field Rejected</option>
               </select>
             </div>
-            <div class="field"><label>Sub-Type</label><input type="text" id="iSub" placeholder="Raw, Pouch, Roll, Fungicide" /></div>
-            <div class="field"><label>Item Name *</label><input type="text" id="iName" placeholder="e.g., Paddy S-2018 3kg Roll" required /></div>
-            <div class="field"><label>Crop</label><input type="text" id="iCrop" placeholder="Optional" /></div>
-            <div class="field"><label>Variety</label><input type="text" id="iVar" placeholder="Optional" /></div>
-            <div class="field"><label>Pack Size</label><input type="text" id="iPack" placeholder="e.g., 3kg, 50g" /></div>
-            <div class="field"><label>UOM *</label>
-              <select id="iUom" required><option>Kg</option><option>Nos</option><option>Liter</option><option>Bags</option></select>
-            </div>
+            <div class="field"><label>Germination %</label><input type="number" step="0.1" id="qcGerm" /></div>
+            <div class="field"><label>GOT %</label><input type="number" step="0.1" id="qcGot" /></div>
+            <div class="field"><label>Physical Purity %</label><input type="number" step="0.1" id="qcPurity" /></div>
+            <div class="field"><label>Moisture %</label><input type="number" step="0.1" id="qcMoisture" /></div>
+            <div class="field"><label>Remarks</label><input type="text" id="qcRemarks" placeholder="Optional note" /></div>
           </div>
-          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Generate SKU &amp; Save Item</button></div>
+          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save / Update QC Result</button></div>
         </form>
       </div>
+
       <div class="card">
-        <h2>Item Master</h2>
+        <h2>QC Results History</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>SKU</th><th>Name</th><th>Category</th><th>Sub-Type</th><th>Crop / Variety</th><th>Pack Size</th><th>UOM</th></tr></thead>
-            <tbody id="itemsTable"></tbody>
+            <thead><tr><th>Date</th><th>Crop / Variety</th><th>Lot No</th><th>Status</th><th>Germ %</th><th>GOT %</th><th>Purity %</th><th>Moisture %</th><th>Remarks</th></tr></thead>
+            <tbody id="qcTableBody"></tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- 5. GODOWNS, PARTIES & CROPS -->
-    <section id="masters" class="section">
+    <!-- 5. ITEM MASTER -->
+    <section id="itemMaster" class="section">
       <div class="card">
-        <h2>Add Godown / Plant / Cold Storage</h2>
-        <form id="godownForm">
+        <h2>Add Item (Seed / Non-Seed)</h2>
+        <form onsubmit="saveItem(event)">
           <div class="grid">
-            <div class="field"><label>Code *</label><input type="text" id="gCode" placeholder="e.g., JP-01" required /></div>
-            <div class="field"><label>Name *</label><input type="text" id="gName" placeholder="e.g., Jaishree Plant" required /></div>
-            <div class="field"><label>Type</label><select id="gType"><option>Plant</option><option>Cold Storage</option><option>Warehouse</option></select></div>
-            <div class="field"><label>Location</label><input type="text" id="gLoc" placeholder="e.g., Medchal, TS" /></div>
-          </div>
-          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save Godown</button></div>
-        </form>
-      </div>
-      <div class="card">
-        <h2>Add Vendor / Organizer / Customer</h2>
-        <form id="partyForm">
-          <div class="grid">
-            <div class="field"><label>Party Name *</label><input type="text" id="ptName" required /></div>
-            <div class="field"><label>Party Type *</label>
-              <select id="ptType"><option>Organizer</option><option>Packing Vendor</option><option>Chemical Vendor</option><option>Customer</option><option>Cold Storage</option></select>
+            <div class="field"><label>Category</label>
+              <select id="imCat" onchange="updateSubTypes()">
+                <option value="Seed">Seed</option>
+                <option value="Non-Seed">Non-Seed</option>
+              </select>
             </div>
-            <div class="field"><label>Location</label><input type="text" id="ptLoc" /></div>
-            <div class="field"><label>Phone</label><input type="text" id="ptPhone" /></div>
+            <div class="field"><label>Sub Type</label><select id="imSubType"></select></div>
+            <div class="field" id="imCropWrap"><label>Crop</label><select id="imCrop" onchange="filterVarieties('imCrop','imVariety')"></select></div>
+            <div class="field" id="imVarWrap"><label>Variety</label><select id="imVariety"></select></div>
+            <div class="field"><label>Item Name / Code</label><input type="text" id="imName" required placeholder="e.g. MZ-1012-4KG" /></div>
+            <div class="field"><label>Pack Size</label><input type="text" id="imPack" placeholder="e.g. 4 Kg" /></div>
+            <div class="field"><label>UOM</label>
+              <select id="imUom"><option>Kg</option><option>Gram</option><option>Bag</option><option>Pcs</option><option>Litre</option><option>Quintal</option></select>
+            </div>
           </div>
-          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save Party</button></div>
+          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save Item</button></div>
         </form>
       </div>
+
       <div class="card">
-        <h2>Add Crop</h2>
-        <form id="cropForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;">
-          <div class="field"><label>Crop Name *</label><input type="text" id="cName" placeholder="e.g., Maize" required /></div>
-          <div class="field"><label>Short Code *</label><input type="text" id="cCode" placeholder="e.g., MZ" required /></div>
-          <button class="btn btn-primary" type="submit">Save Crop</button>
+        <h2>Item Master List</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Item Name</th><th>Category</th><th>Sub Type</th><th>Crop</th><th>Variety</th><th>Pack Size</th><th>UOM</th></tr></thead>
+            <tbody id="imTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. CONFIGURATION -->
+    <section id="config" class="section">
+      <div class="subtabs">
+        <button class="subtab active" onclick="showSub('cfg', 'cfg-godown', this)">Godowns</button>
+        <button class="subtab" onclick="showSub('cfg', 'cfg-vendor', this)">Vendors / Parties</button>
+        <button class="subtab" onclick="showSub('cfg', 'cfg-crop', this)">Crops &amp; Varieties</button>
+        <button class="subtab" onclick="showSub('cfg', 'cfg-qc', this)">QC Test Master</button>
+      </div>
+
+      <div id="cfg-godown" class="subpane active cfg-pane card">
+        <h2>Add Godown / Plant / CFA</h2>
+        <form onsubmit="addSimple('godowns', ['cfgGCode','cfgGName','cfgGType'], event)">
+          <div class="grid">
+            <div class="field"><label>Code</label><input id="cfgGCode" required placeholder="PLT-HMT" /></div>
+            <div class="field"><label>Name</label><input id="cfgGName" required placeholder="Himmatnagar Plant" /></div>
+            <div class="field"><label>Type</label><select id="cfgGType"><option>Plant</option><option>Warehouse</option><option>CFA</option></select></div>
+          </div>
+          <button class="btn btn-primary" style="margin-top:10px;">Save Godown</button>
+        </form>
+      </div>
+
+      <div id="cfg-vendor" class="subpane cfg-pane card">
+        <h2>Add Vendor / Party</h2>
+        <form onsubmit="addSimple('parties', ['cfgPName','cfgPType','cfgPLoc'], event)">
+          <div class="grid">
+            <div class="field"><label>Party Name</label><input id="cfgPName" required /></div>
+            <div class="field"><label>Type</label><select id="cfgPType"><option>Creditor</option><option>Debtor</option><option>Both</option></select></div>
+            <div class="field"><label>Location</label><input id="cfgPLoc" /></div>
+          </div>
+          <button class="btn btn-primary" style="margin-top:10px;">Save Party</button>
+        </form>
+      </div>
+
+      <div id="cfg-crop" class="subpane cfg-pane card">
+        <h2>Add Crop &amp; Variety</h2>
+        <form onsubmit="addSimple('crops', ['cfgCName','cfgVName'], event)">
+          <div class="grid">
+            <div class="field"><label>Crop Name</label><input id="cfgCName" required placeholder="e.g. Maize" /></div>
+            <div class="field"><label>Variety Name</label><input id="cfgVName" required placeholder="e.g. 1012" /></div>
+          </div>
+          <button class="btn btn-primary" style="margin-top:10px;">Save Crop &amp; Variety</button>
+        </form>
+      </div>
+
+      <div id="cfg-qc" class="subpane cfg-pane card">
+        <h2>Add QC Test Parameter</h2>
+        <form onsubmit="addSimple('qcTests', ['cfgQTName','cfgQTUom','cfgQTMin'], event)">
+          <div class="grid">
+            <div class="field"><label>Test Name</label><input id="cfgQTName" required placeholder="e.g. Germination" /></div>
+            <div class="field"><label>UOM</label><select id="cfgQTUom"><option>%</option><option>Numbers</option><option>Pass/Fail</option></select></div>
+            <div class="field"><label>Min Pass Value</label><input type="number" step="0.1" id="cfgQTMin" placeholder="e.g. 85" /></div>
+          </div>
+          <button class="btn btn-primary" style="margin-top:10px;">Save QC Test</button>
         </form>
       </div>
     </section>
 
-    <!-- 6. USERS & ROLES -->
-    <section id="users" class="section">
-      <div class="card">
-        <h2>Create User</h2>
-        <form id="userForm">
-          <div class="grid">
-            <div class="field"><label>Full Name *</label><input type="text" id="uName" required /></div>
-            <div class="field"><label>Email *</label><input type="email" id="uEmail" required /></div>
-            <div class="field"><label>Role *</label><select id="uRole" required></select></div>
-            <div class="field"><label>Default Godown</label><input type="text" id="uGodown" placeholder="Optional" /></div>
-          </div>
-          <div style="margin-top:12px;"><button class="btn btn-primary" type="submit">Save User</button></div>
-        </form>
-      </div>
-      <div class="card">
-        <h2>Registered Users</h2>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Default Godown</th><th>Status</th></tr></thead>
-            <tbody id="usersTable"></tbody>
-          </table>
+    <!-- 7. USER CONFIGURATION -->
+    <section id="userConfig" class="section">
+      <div class="grid">
+        <div class="card">
+          <h2>Create Role &amp; Access</h2>
+          <form onsubmit="saveRole(event)">
+            <div class="field" style="margin-bottom:8px;"><label>Role Name</label><input id="roleName" required placeholder="e.g. QC Officer" /></div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:0.82rem;margin-bottom:10px;">
+              <label><input type="checkbox" class="role-perm" value="Stock Journal" checked /> Stock Journal</label>
+              <label><input type="checkbox" class="role-perm" value="Manufacturing" /> Manufacturing</label>
+              <label><input type="checkbox" class="role-perm" value="QC & QA" /> QC &amp; QA</label>
+              <label><input type="checkbox" class="role-perm" value="Masters" /> Masters</label>
+              <label><input type="checkbox" class="role-perm" value="Users" /> Users</label>
+            </div>
+            <button class="btn btn-primary" type="submit">Create Role</button>
+          </form>
+          <div id="rolesList" style="margin-top:12px;font-size:0.82rem;"></div>
         </div>
+
+        <div class="card">
+          <h2>Assign User Role &amp; Godown Access</h2>
+          <form onsubmit="saveUserMapping(event)">
+            <div class="field" style="margin-bottom:8px;"><label>Full Name</label><input id="uFullName" required /></div>
+            <div class="field" style="margin-bottom:8px;"><label>Email</label><input type="email" id="uEmail" required /></div>
+            <div class="field" style="margin-bottom:8px;"><label>Role</label><select id="uRoleSelect"></select></div>
+            <div class="field" style="margin-bottom:10px;"><label>Allowed Godown</label><select id="uGodownSelect"></select></div>
+            <button class="btn btn-primary" type="submit">Save User Access</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. BULK UPLOADS -->
+    <section id="bulkUpload" class="section">
+      <div class="card">
+        <h2>Bulk Uploads &amp; Templates (CSV)</h2>
+        <p style="color:var(--muted);margin-top:0;">Download a template, fill it in Excel, save as CSV, and upload below.</p>
+        <div class="grid">
+          <div class="card" style="margin:0;">
+            <h3>Item Master</h3>
+            <button class="btn btn-sec" onclick="downloadTemplate('items')">Download Template</button>
+            <input type="file" accept=".csv" style="margin-top:8px;width:100%;" onchange="handleCsvUpload(event, 'items')" />
+          </div>
+          <div class="card" style="margin:0;">
+            <h3>Seed GRN Lots</h3>
+            <button class="btn btn-sec" onclick="downloadTemplate('seed_grn')">Download Template</button>
+            <input type="file" accept=".csv" style="margin-top:8px;width:100%;" onchange="handleCsvUpload(event, 'seed_grn')" />
+          </div>
+          <div class="card" style="margin:0;">
+            <h3>QC Results</h3>
+            <button class="btn btn-sec" onclick="downloadTemplate('qc')">Download Template</button>
+            <input type="file" accept=".csv" style="margin-top:8px;width:100%;" onchange="handleCsvUpload(event, 'qc')" />
+          </div>
+        </div>
+        <div id="uploadLog" style="margin-top:12px;font-size:0.84rem;color:var(--ok-text);font-weight:600;"></div>
       </div>
     </section>
   </main>
 </div>
 
 <script>
+  // === REPLACE WITH YOUR SUPABASE CREDENTIALS ===
   const SUPABASE_URL = "https://musqcqkrezobejatpblr.supabase.co";
   const SUPABASE_KEY = "sb_publishable_ZocpfUbtDi7Vdlx5r3DYkg_A2PlP7Ou";
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  let state = { godowns: [], parties: [], crops: [], items: [], movements: [], processing: [], consumptions: [], roles: [], users: [] };
+  // In-memory ERP state (seeded cleanly, syncs to localStorage + Supabase Auth)
+  const state = JSON.parse(localStorage.getItem("seedflow_erp_v2")) || {
+    godowns: [
+      { code: "PLT-1", name: "Main Processing Plant", type: "Plant" },
+      { code: "WH-1", name: "Central Warehouse", type: "Warehouse" },
+      { code: "CFA-1", name: "Hyderabad CFA", type: "CFA" }
+    ],
+    parties: [
+      { name: "Agro Organizers LLP", type: "Creditor", loc: "Himmatnagar" },
+      { name: "Deccan Distributors", type: "Debtor", loc: "Hyderabad" }
+    ],
+    crops: [
+      { crop: "Maize", variety: "1012" },
+      { crop: "Maize", variety: "2024" },
+      { crop: "Okra", variety: "OH-102" }
+    ],
+    qcTests: [
+      { name: "Germination", uom: "%", min: 85 },
+      { name: "GOT", uom: "%", min: 95 },
+      { name: "Physical Purity", uom: "%", min: 98 }
+    ],
+    items: [
+      { name: "MZ-1012-4KG", category: "Seed", subType: "Finish Good", crop: "Maize", variety: "1012", packSize: "4 Kg", uom: "Bag" },
+      { name: "4KG-HDPE-BUCKET", category: "Non-Seed", subType: "Packing Material", crop: "", variety: "", packSize: "1 Pc", uom: "Pcs" },
+      { name: "SEED-TREAT-CHEM", category: "Non-Seed", subType: "Chemical", crop: "", variety: "", packSize: "1 Ltr", uom: "Litre" }
+    ],
+    movements: [],
+    qcResults: [],
+    roles: [{ name: "Admin", perms: ["Stock Journal", "Manufacturing", "QC & QA", "Masters", "Users"] }],
+    users: []
+  };
 
-  document.getElementById("mDate").valueAsDate = new Date();
-  document.getElementById("pDate").valueAsDate = new Date();
+  function persistState() {
+    localStorage.setItem("seedflow_erp_v2", JSON.stringify(state));
+  }
 
-  function showTab(id, btn) {
+  // Navigation
+  function showSection(id, btn) {
     document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
-    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
     document.getElementById(id).classList.add("active");
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+    if (btn) btn.classList.add("active");
+    document.getElementById("pageTitle").innerText = btn ? btn.innerText : id;
+  }
+
+  function showSub(group, paneId, btn) {
+    document.querySelectorAll("." + group + "-pane").forEach(p => p.classList.remove("active"));
+    document.getElementById(paneId).classList.add("active");
+    btn.parentElement.querySelectorAll(".subtab").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
-    document.getElementById("pageTitle").innerText = btn.innerText;
   }
 
-  function makeSKU(cat, name, pack) {
-    const p = { "Seed": "SD", "Packing Material": "PM", "Chemical": "CH", "Polymer": "PL" }[cat] || "IT";
-    const clean = (name || "ITEM").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 5);
-    const pk = (pack || "STD").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 4);
-    const rnd = Math.floor(100 + Math.random() * 900);
-    return `${p}-${clean}-${pk}-${rnd}`;
-  }
-
+  // Auth Logic
   async function checkSession() {
-    const { data: { session } } = await db.auth.getSession();
     const overlay = document.getElementById("authOverlay");
-    const userBadge = document.getElementById("userBadge");
+    const badge = document.getElementById("userBadge");
     const logoutBtn = document.getElementById("logoutBtn");
+    const status = document.getElementById("dbStatus");
 
-    if (session && session.user) {
-      overlay.style.display = "none";
-      userBadge.innerText = session.user.email;
-      logoutBtn.style.display = "inline-block";
-      loadAllData();
-    } else {
-      overlay.style.display = "flex";
-      userBadge.innerText = "";
-      logoutBtn.style.display = "none";
+    try {
+      const { data: { session } } = await db.auth.getSession();
+      if (session && session.user) {
+        overlay.style.display = "none";
+        badge.innerText = session.user.email;
+        logoutBtn.style.display = "inline-block";
+        status.innerText = "Authenticated";
+        status.className = "pill online";
+        loadAllData();
+      } else {
+        overlay.style.display = "flex";
+        badge.innerText = "";
+        logoutBtn.style.display = "none";
+      }
+    } catch (err) {
+      status.innerText = "Check Supabase Keys";
+      status.className = "pill error";
     }
   }
 
@@ -360,10 +711,8 @@
     e.preventDefault();
     const errBox = document.getElementById("authErr");
     errBox.style.display = "none";
-
     const email = document.getElementById("loginEmail").value.trim();
     const password = document.getElementById("loginPass").value;
-
     const { error } = await db.auth.signInWithPassword({ email, password });
     if (error) {
       errBox.innerText = error.message;
@@ -379,141 +728,376 @@
     checkSession();
   }
 
-  checkSession();
-  async function loadAllData() {
-    const status = document.getElementById("dbStatus");
-    const [g, pt, c, it, mv, pr, co, r, u] = await Promise.all([
-      db.from("erp_godowns").select("*").order("name"),
-      db.from("erp_parties").select("*").order("name"),
-      db.from("erp_crops").select("*").order("name"),
-      db.from("erp_items").select("*").order("name"),
-      db.from("erp_movements").select("*").order("txn_date", { ascending: false }),
-      db.from("erp_processing").select("*").order("run_date", { ascending: false }),
-      db.from("erp_consumptions").select("*"),
-      db.from("erp_roles").select("*").order("name"),
-      db.from("erp_users").select("*").order("full_name")
-    ]);
-
-    if (g.error) { status.innerText = "DB Error"; status.className = "pill error"; return; }
-    state = { godowns: g.data||[], parties: pt.data||[], crops: c.data||[], items: it.data||[], movements: mv.data||[], processing: pr.data||[], consumptions: co.data||[], roles: r.data||[], users: u.data||[] };
-    status.innerText = "Cloud Connected"; status.className = "pill online";
-    populateDropdowns();
-    renderAll();
-    }
-  function populateDropdowns() {
-    const gOpts = state.godowns.map(x => `<option value="${x.id}">${x.name} (${x.code})</option>`).join("");
-    document.getElementById("mGodown").innerHTML = gOpts || `<option value="">Add godown first</option>`;
-    document.getElementById("pGodown").innerHTML = gOpts || `<option value="">Add godown first</option>`;
-    document.getElementById("mParty").innerHTML = `<option value="">-- Optional --</option>` + state.parties.map(x => `<option value="${x.id}">${x.name} (${x.party_type})</option>`).join("");
-    const iOpts = state.items.map(x => `<option value="${x.id}">${x.name} [${x.sku}]</option>`).join("");
-    document.getElementById("mItem").innerHTML = iOpts || `<option value="">Add item first</option>`;
-    document.getElementById("pConsItem").innerHTML = `<option value="">-- None --</option>` + iOpts;
-    document.getElementById("uRole").innerHTML = state.roles.map(x => `<option value="${x.id}">${x.name}</option>`).join("");
+  // Helpers
+  function calcAmt(qId, rId, aId) {
+    const q = parseFloat(document.getElementById(qId).value) || 0;
+    const r = parseFloat(document.getElementById(rId).value) || 0;
+    document.getElementById(aId).value = (q * r).toFixed(2);
   }
 
-  function nameById(arr, id, key="name") { const f = arr.find(x => x.id === id); return f ? f[key] : "-"; }
+  function autofillStockRate(lotId, rateId, qtyId, amtId) {
+    const lot = document.getElementById(lotId).value.trim();
+    const match = state.movements.find(m => m.lot === lot && m.rate > 0);
+    document.getElementById(rateId).value = match ? match.rate : 0;
+    calcAmt(qtyId, rateId, amtId);
+  }
 
-  function renderAll() {
-    document.getElementById("kGodowns").innerText = state.godowns.length;
-    document.getElementById("kItems").innerText = state.items.length;
-    document.getElementById("kMoves").innerText = state.movements.length;
-    document.getElementById("kProc").innerText = state.processing.length;
+  function getUniqueCrops() {
+    return [...new Set(state.crops.map(c => c.crop))];
+  }
 
-    // Live stock calculation
-    const stockMap = {};
-    const touch = (gid, iid) => {
-      const k = gid + "|" + iid;
-      if (!stockMap[k]) stockMap[k] = { gid, iid, inQ: 0, outQ: 0, consQ: 0 };
-      return stockMap[k];
-    };
+  function filterVarieties(cropElId, varElId) {
+    const crop = document.getElementById(cropElId).value;
+    const vars = state.crops.filter(c => c.crop === crop).map(c => c.variety);
+    document.getElementById(varElId).innerHTML = vars.map(v => `<option value="${v}">${v}</option>`).join("");
+  }
+
+  function updateSubTypes() {
+    const cat = document.getElementById("imCat").value;
+    const sub = document.getElementById("imSubType");
+    const isSeed = cat === "Seed";
+    const opts = isSeed
+      ? ["Raw Seed", "Clean Seed", "Finish Good", "Wet Cob", "Gin Seed", "Sales Return"]
+      : ["Packing Material", "Chemical", "Stationary", "Machinery and Parts"];
+    sub.innerHTML = opts.map(o => `<option>${o}</option>`).join("");
+    document.getElementById("imCropWrap").style.display = isSeed ? "flex" : "none";
+    document.getElementById("imVarWrap").style.display = isSeed ? "flex" : "none";
+  }
+
+  // Compute live lot balances (CFA transfers & manufacturing consumption deducted)
+  function computeLotStock() {
+    const map = {};
     state.movements.forEach(m => {
-      const s = touch(m.godown_id, m.item_id);
-      if (["Inward", "Transfer In", "Sales Return"].includes(m.txn_type)) s.inQ += Number(m.qty||0);
-      else s.outQ += Number(m.qty||0);
+      if (!m.lot || m.type === "NON_SEED_GRN") return;
+      if (!map[m.lot]) {
+        map[m.lot] = { lot: m.lot, crop: m.crop || "", variety: m.variety || "", stage: m.stage || "", warehouse: m.godown || "", bags: 0, qty: 0 };
+      }
+      const sign = (m.type === "CFA_TRANSFER" || m.type === "INVOICE" || m.type === "MFG_CONSUME") ? -1 : 1;
+      map[m.lot].qty += sign * (parseFloat(m.qty) || 0);
+      map[m.lot].bags += sign * (parseFloat(m.bags) || 0);
+      if (m.godown && sign > 0) map[m.lot].warehouse = m.godown;
     });
-    state.consumptions.forEach(c => { touch(c.godown_id, c.item_id).consQ += Number(c.qty_used||0); });
-
-    document.getElementById("stockTable").innerHTML = Object.values(stockMap).map(s => {
-      const it = state.items.find(x => x.id === s.iid) || {};
-      const net = (s.inQ - s.outQ - s.consQ).toFixed(2);
-      return `<tr><td>${nameById(state.godowns, s.gid)}</td><td><strong>${it.sku||"-"}</strong></td><td>${it.name||"-"}</td><td>${it.category||"-"}</td><td>${s.inQ.toFixed(2)}</td><td>${s.outQ.toFixed(2)}</td><td>${s.consQ.toFixed(2)}</td><td><strong>${net}</strong></td><td>${it.uom||""}</td></tr>`;
-    }).join("") || `<tr><td colspan="9">No stock movements yet.</td></tr>`;
-
-    document.getElementById("movesTable").innerHTML = state.movements.map(m => {
-      const it = state.items.find(x => x.id === m.item_id) || {};
-      const cls = ["Inward","Transfer In","Sales Return"].includes(m.txn_type) ? "b-in" : "b-out";
-      return `<tr><td>${m.txn_date}</td><td><span class="badge ${cls}">${m.txn_type}</span></td><td>${m.doc_no||"-"}</td><td>${nameById(state.godowns,m.godown_id)}</td><td>${it.name||"-"}</td><td>${m.lot_no||"-"}</td><td>${m.bags||0}</td><td>${m.qty}</td><td>${m.seed_stage||"-"}</td><td><button class="btn btn-del" onclick="delRow('erp_movements','${m.id}')">Del</button></td></tr>`;
-    }).join("");
-
-    document.getElementById("procTable").innerHTML = state.processing.map(p =>
-      `<tr><td>${p.run_date}</td><td>${nameById(state.godowns,p.godown_id)}</td><td>${p.crop_name} / ${p.variety_name}</td><td>${p.input_lot_no}</td><td>${p.input_qty_kg}</td><td>${p.good_seed_kg}</td><td>${p.rejection_kg}</td><td>${p.loss_kg}</td><td>${p.output_lot_no||"-"}</td></tr>`
-    ).join("");
-
-    document.getElementById("itemsTable").innerHTML = state.items.map(i =>
-      `<tr><td><strong>${i.sku}</strong></td><td>${i.name}</td><td>${i.category}</td><td>${i.sub_type||"-"}</td><td>${i.crop_name||"-"} / ${i.variety_name||"-"}</td><td>${i.pack_size||"-"}</td><td>${i.uom}</td></tr>`
-    ).join("");
-
-    document.getElementById("usersTable").innerHTML = state.users.map(u =>
-      `<tr><td>${u.full_name}</td><td>${u.email}</td><td><span class="badge b-mid">${nameById(state.roles,u.role_id)}</span></td><td>${u.default_godown||"-"}</td><td>${u.status}</td></tr>`
-    ).join("");
+    return Object.values(map).filter(l => l.qty > 0.001);
   }
 
-  async function delRow(table, id) {
-    if (!confirm("Delete this record?")) return;
-    await db.from(table).delete().eq("id", id);
+  function getLatestQc(lot) {
+    return state.qcResults.slice().reverse().find(q => q.lot === lot) || { status: "Pending", germ: "-", got: "-", purity: "-", moisture: "-" };
+  }
+
+  // Save Handlers
+  function saveStockTxn(e, type) {
+    e.preventDefault();
+    const map = {
+      SEED_GRN: { date: "sgRecDate", crop: "sgCrop", variety: "sgVariety", stage: "sgStage", lot: "sgLot", bags: "sgBags", qty: "sgQty", rate: "sgRate", amt: "sgAmt", godown: "sgGodown" },
+      INTERNAL_TRANSFER: { date: "itRecDate", crop: "itCrop", variety: "itVariety", stage: "itStage", lot: "itLot", bags: "itBags", qty: "itQty", rate: "itRate", amt: "itAmt", godown: "itToGodown" },
+      CFA_TRANSFER: { date: "cfaRecDate", crop: "cfaCrop", variety: "cfaVariety", stage: "cfaStage", lot: "cfaLot", bags: "cfaBags", qty: "cfaQty", rate: "cfaRate", amt: "cfaAmt", godown: "cfaToGodown" },
+      NON_SEED_GRN: { date: "nsRecDate", item: "nsItem", bags: "nsBags", qty: "nsQty", rate: "nsRate", amt: "nsAmt", godown: "nsGodown" },
+      INVOICE: { date: "invRecDate", item: "invItem", lot: "invLot", bags: "invBags", qty: "invQty", rate: "invRate", amt: "invAmt", godown: "invGodown" }
+    }[type];
+
+    state.movements.unshift({
+      date: document.getElementById(map.date).value,
+      type,
+      crop: map.crop ? document.getElementById(map.crop).value : "",
+      variety: map.variety ? document.getElementById(map.variety).value : "",
+      item: map.item ? document.getElementById(map.item).value : "",
+      stage: map.stage ? document.getElementById(map.stage).value : "",
+      lot: map.lot ? document.getElementById(map.lot).value.trim() : "",
+      bags: parseFloat(document.getElementById(map.bags).value) || 0,
+      qty: parseFloat(document.getElementById(map.qty).value) || 0,
+      rate: parseFloat(document.getElementById(map.rate).value) || 0,
+      amt: parseFloat(document.getElementById(map.amt).value) || 0,
+      godown: document.getElementById(map.godown).value
+    });
+    persistState();
+    e.target.reset();
+    loadAllData();
+    alert("Saved " + type.replace("_", " ") + " entry!");
+  }
+
+  function saveQcResult(e) {
+    e.preventDefault();
+    state.qcResults.push({
+      date: document.getElementById("qcDate").value,
+      crop: document.getElementById("qcCrop").value,
+      variety: document.getElementById("qcVariety").value,
+      lot: document.getElementById("qcLot").value.trim(),
+      status: document.getElementById("qcStatus").value,
+      germ: document.getElementById("qcGerm").value || "-",
+      got: document.getElementById("qcGot").value || "-",
+      purity: document.getElementById("qcPurity").value || "-",
+      moisture: document.getElementById("qcMoisture").value || "-",
+      remarks: document.getElementById("qcRemarks").value || ""
+    });
+    persistState();
+    e.target.reset();
+    loadAllData();
+    alert("QC Parameter saved!");
+  }
+
+  function saveItem(e) {
+    e.preventDefault();
+    const cat = document.getElementById("imCat").value;
+    state.items.push({
+      name: document.getElementById("imName").value.trim(),
+      category: cat,
+      subType: document.getElementById("imSubType").value,
+      crop: cat === "Seed" ? document.getElementById("imCrop").value : "",
+      variety: cat === "Seed" ? document.getElementById("imVariety").value : "",
+      packSize: document.getElementById("imPack").value,
+      uom: document.getElementById("imUom").value
+    });
+    persistState();
+    e.target.reset();
+    updateSubTypes();
     loadAllData();
   }
 
-  document.getElementById("godownForm").onsubmit = async e => {
+  function addSimple(key, ids, e) {
     e.preventDefault();
-    const { error } = await db.from("erp_godowns").insert([{ code: gCode.value.trim(), name: gName.value.trim(), godown_type: gType.value, location: gLoc.value.trim() }]);
-    if (error) return alert(error.message);
-    e.target.reset(); loadAllData();
-  };
-  document.getElementById("partyForm").onsubmit = async e => {
-    e.preventDefault();
-    const { error } = await db.from("erp_parties").insert([{ name: ptName.value.trim(), party_type: ptType.value, location: ptLoc.value.trim(), phone: ptPhone.value.trim() }]);
-    if (error) return alert(error.message);
-    e.target.reset(); loadAllData();
-  };
-  document.getElementById("cropForm").onsubmit = async e => {
-    e.preventDefault();
-    const { error } = await db.from("erp_crops").insert([{ name: cName.value.trim(), code: cCode.value.trim().toUpperCase() }]);
-    if (error) return alert(error.message);
-    e.target.reset(); loadAllData();
-  };
-  document.getElementById("itemForm").onsubmit = async e => {
-    e.preventDefault();
-    const sku = makeSKU(iCat.value, iName.value, iPack.value);
-    const { error } = await db.from("erp_items").insert([{ sku, name: iName.value.trim(), category: iCat.value, sub_type: iSub.value.trim(), crop_name: iCrop.value.trim(), variety_name: iVar.value.trim(), pack_size: iPack.value.trim(), uom: iUom.value }]);
-    if (error) return alert(error.message);
-    e.target.reset(); loadAllData();
-  };
-  document.getElementById("moveForm").onsubmit = async e => {
-    e.preventDefault();
-    const { error } = await db.from("erp_movements").insert([{ txn_type: mType.value, txn_date: mDate.value, doc_no: mDoc.value.trim(), godown_id: mGodown.value, party_id: mParty.value || null, item_id: mItem.value, lot_no: mLot.value.trim(), seed_stage: mStage.value, bags: Number(mBags.value||0), qty: Number(mQty.value), moisture: mMoist.value ? Number(mMoist.value) : null, truck_no: mTruck.value.trim() }]);
-    if (error) return alert(error.message);
-    e.target.reset(); mDate.valueAsDate = new Date(); loadAllData();
-  };
-  document.getElementById("procForm").onsubmit = async e => {
-    e.preventDefault();
-    const inK = Number(pInQty.value), goodK = Number(pGood.value), rejK = Number(pRej.value||0);
-    const lossK = Math.max(0, +(inK - goodK - rejK).toFixed(2));
-    const { data, error } = await db.from("erp_processing").insert([{ run_date: pDate.value, godown_id: pGodown.value, crop_name: pCrop.value.trim(), variety_name: pVar.value.trim(), input_lot_no: pInLot.value.trim(), input_qty_kg: inK, output_lot_no: pOutLot.value.trim(), pack_size: pPack.value.trim(), good_seed_kg: goodK, rejection_kg: rejK, loss_kg: lossK }]).select().single();
-    if (error) return alert(error.message);
-    if (pConsItem.value && Number(pConsQty.value) > 0) {
-      await db.from("erp_consumptions").insert([{ processing_id: data.id, godown_id: pGodown.value, item_id: pConsItem.value, qty_used: Number(pConsQty.value) }]);
-    }
-    e.target.reset(); pDate.valueAsDate = new Date(); loadAllData();
-  };
-  document.getElementById("userForm").onsubmit = async e => {
-    e.preventDefault();
-    const { error } = await db.from("erp_users").insert([{ full_name: uName.value.trim(), email: uEmail.value.trim(), role_id: uRole.value, default_godown: uGodown.value.trim() }]);
-    if (error) return alert(error.message);
-    e.target.reset(); loadAllData();
-  };
+    const vals = ids.map(id => document.getElementById(id).value.trim());
+    if (key === "godowns") state.godowns.push({ code: vals[0], name: vals[1], type: vals[2] });
+    if (key === "parties") state.parties.push({ name: vals[0], type: vals[1], loc: vals[2] });
+    if (key === "crops") state.crops.push({ crop: vals[0], variety: vals[1] });
+    if (key === "qcTests") state.qcTests.push({ name: vals[0], uom: vals[1], min: parseFloat(vals[2]) || 0 });
+    persistState();
+    e.target.reset();
+    loadAllData();
+    alert("Configuration saved!");
+  }
 
-  loadAllData();
+  function saveRole(e) {
+    e.preventDefault();
+    const perms = [...document.querySelectorAll(".role-perm:checked")].map(c => c.value);
+    state.roles.push({ name: document.getElementById("roleName").value.trim(), perms });
+    persistState();
+    e.target.reset();
+    loadAllData();
+  }
+
+  function saveUserMapping(e) {
+    e.preventDefault();
+    state.users.push({
+      fullName: document.getElementById("uFullName").value.trim(),
+      email: document.getElementById("uEmail").value.trim(),
+      role: document.getElementById("uRoleSelect").value,
+      godown: document.getElementById("uGodownSelect").value
+    });
+    persistState();
+    e.target.reset();
+    alert("User access mapping saved!");
+  }
+
+  // Manufacturing: Dynamic Multi-Lot Picker + Consumables
+  function renderFgSidebar() {
+    const q = (document.getElementById("fgSearch").value || "").toLowerCase();
+    const fgs = state.items.filter(i => i.category === "Seed" && i.subType === "Finish Good" && i.name.toLowerCase().includes(q));
+    document.getElementById("fgSidebarList").innerHTML = fgs.map(f =>
+      `<div class="fg-item" onclick="selectFg('${f.name}','${f.crop}','${f.variety}',this)">
+        <div>${f.name}</div><small style="color:var(--muted);">${f.crop} - ${f.variety} (${f.packSize})</small>
+      </div>`
+    ).join("") || `<small style="color:var(--muted);">No Finish Goods yet.</small>`;
+  }
+
+  function selectFg(name, crop, variety, el) {
+    document.querySelectorAll(".fg-item").forEach(d => d.classList.remove("selected"));
+    el.classList.add("selected");
+    document.getElementById("mfgFgName").value = name;
+    document.getElementById("mfgCrop").value = crop;
+    filterVarieties("mfgCrop", "mfgVariety");
+    document.getElementById("mfgVariety").value = variety;
+    renderMfgLotPicker();
+  }
+
+  function renderMfgLotPicker() {
+    const crop = document.getElementById("mfgCrop").value;
+    const variety = document.getElementById("mfgVariety").value;
+    const lots = computeLotStock().filter(l => (!crop || l.crop === crop) && (!variety || l.variety === variety));
+    const body = document.getElementById("mfgLotPickerBody");
+    if (!lots.length) {
+      body.innerHTML = `<tr><td colspan="9" style="color:var(--muted);">No available lots found for ${crop} ${variety}.</td></tr>`;
+      return;
+    }
+    body.innerHTML = lots.map(l => {
+      const qc = getLatestQc(l.lot);
+      const cls = qc.status === "Pass" ? "pass" : (qc.status === "Fail" || qc.status === "Field Rejected") ? "fail" : "pending";
+      return `<tr>
+        <td><input type="checkbox" class="mfg-lot-chk" data-lot="${l.lot}" data-stage="${l.stage}" data-wh="${l.warehouse}" /></td>
+        <td><strong>${l.lot}</strong></td>
+        <td>${l.stage}</td>
+        <td>${l.qty.toFixed(2)}</td>
+        <td><span class="badge ${cls}">${qc.status}</span></td>
+        <td>${qc.germ}</td><td>${qc.got}</td><td>${qc.purity}</td>
+        <td><input type="number" step="0.01" max="${l.qty}" class="mfg-lot-qty" data-lot="${l.lot}" placeholder="Qty" style="width:85px;padding:4px;border:1px solid #cbd5e1;border-radius:6px;" /></td>
+      </tr>`;
+    }).join("");
+  }
+
+  function addConsumableRow() {
+    const nsItems = state.items.filter(i => i.category === "Non-Seed");
+    const opts = nsItems.map(i => `<option value="${i.name}">${i.name} (${i.subType})</option>`).join("");
+    const div = document.createElement("div");
+    div.className = "grid mfg-cons-row";
+    div.style.marginBottom = "8px";
+    div.innerHTML = `
+      <div class="field"><select class="cons-item">${opts}</select></div>
+      <div class="field"><input type="number" step="0.01" class="cons-qty" placeholder="Qty Used" /></div>
+      <div><button type="button" class="btn btn-del" onclick="this.parentElement.parentElement.remove()">Remove</button></div>
+    `;
+    document.getElementById("mfgConsumablesWrap").appendChild(div);
+  }
+
+  function saveManufacturingRun() {
+    const date = document.getElementById("mfgDate").value || new Date().toISOString().slice(0, 10);
+    const plant = document.getElementById("mfgPlant").value;
+    const crop = document.getElementById("mfgCrop").value;
+    const variety = document.getElementById("mfgVariety").value;
+    const outLot = document.getElementById("mfgOutLot").value.trim();
+    const outQty = parseFloat(document.getElementById("mfgOutQty").value) || 0;
+
+    // Deduct selected input lots
+    document.querySelectorAll(".mfg-lot-chk:checked").forEach(chk => {
+      const lot = chk.dataset.lot;
+      const qtyInput = document.querySelector(`.mfg-lot-qty[data-lot="${lot}"]`);
+      const useQty = parseFloat(qtyInput.value) || 0;
+      if (useQty > 0) {
+        state.movements.unshift({ date, type: "MFG_CONSUME", crop, variety, stage: chk.dataset.stage, lot, qty: useQty, bags: 0, rate: 0, amt: 0, godown: chk.dataset.wh });
+      }
+    });
+
+    // Deduct packing materials / chemicals
+    document.querySelectorAll(".mfg-cons-row").forEach(row => {
+      const item = row.querySelector(".cons-item").value;
+      const qty = parseFloat(row.querySelector(".cons-qty").value) || 0;
+      if (item && qty > 0) {
+        state.movements.unshift({ date, type: "INVOICE", item, qty, bags: 0, rate: 0, amt: 0, godown: plant });
+      }
+    });
+
+    // Add Finished Output Lot
+    if (outLot && outQty > 0) {
+      state.movements.unshift({ date, type: "SEED_GRN", crop, variety, stage: "Finish Good", lot: outLot, qty: outQty, bags: 0, rate: 0, amt: 0, godown: plant });
+    }
+
+    persistState();
+    loadAllData();
+    alert("Manufacturing Journal posted & real-time stock updated!");
+  }
+
+  // Bulk CSV Templates & Upload
+  function downloadTemplate(kind) {
+    const headers = {
+      items: "name,category,subType,crop,variety,packSize,uom\n",
+      seed_grn: "date,crop,variety,stage,lot,bags,qty,rate,godown\n",
+      qc: "date,crop,variety,lot,status,germ,got,purity,moisture,remarks\n"
+    }[kind];
+    const blob = new Blob([headers], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${kind}_template.csv`;
+    a.click();
+  }
+
+  function handleCsvUpload(e, kind) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const lines = reader.result.split(/\r?\n/).filter(Boolean).slice(1);
+      lines.forEach(line => {
+        const p = line.split(",").map(s => s.trim());
+        if (kind === "items" && p[0]) state.items.push({ name: p[0], category: p[1], subType: p[2], crop: p[3], variety: p[4], packSize: p[5], uom: p[6] });
+        if (kind === "seed_grn" && p[4]) state.movements.unshift({ date: p[0], type: "SEED_GRN", crop: p[1], variety: p[2], stage: p[3], lot: p[4], bags: +p[5]||0, qty: +p[6]||0, rate: +p[7]||0, amt: (+p[6]||0)*(+p[7]||0), godown: p[8] });
+        if (kind === "qc" && p[3]) state.qcResults.push({ date: p[0], crop: p[1], variety: p[2], lot: p[3], status: p[4], germ: p[5], got: p[6], purity: p[7], moisture: p[8], remarks: p[9]||"" });
+      });
+      persistState();
+      loadAllData();
+      document.getElementById("uploadLog").innerText = `Imported ${lines.length} rows into ${kind}!`;
+    };
+    reader.readAsText(file);
+  }
+
+  // Render Functions
+  function populateDropdowns() {
+    const gOpts = state.godowns.map(g => `<option value="${g.name}">${g.name} (${g.type})</option>`).join("");
+    ["sgGodown","itFromGodown","itToGodown","cfaFromGodown","cfaToGodown","nsGodown","invGodown","mfgPlant","uGodownSelect"].forEach(id => {
+      document.getElementById(id).innerHTML = gOpts;
+    });
+    const pOpts = state.parties.map(p => `<option value="${p.name}">${p.name} (${p.type})</option>`).join("");
+    ["sgVendor","nsVendor","invParty"].forEach(id => document.getElementById(id).innerHTML = pOpts);
+
+    const cOpts = getUniqueCrops().map(c => `<option value="${c}">${c}</option>`).join("");
+    [["sgCrop","sgVariety"],["itCrop","itVariety"],["cfaCrop","cfaVariety"],["mfgCrop","mfgVariety"],["qcCrop","qcVariety"],["imCrop","imVariety"]].forEach(([c,v]) => {
+      document.getElementById(c).innerHTML = cOpts;
+      filterVarieties(c, v);
+    });
+
+    const nsOpts = state.items.filter(i => i.category === "Non-Seed").map(i => `<option value="${i.name}">${i.name}</option>`).join("");
+    document.getElementById("nsItem").innerHTML = nsOpts;
+    document.getElementById("invItem").innerHTML = state.items.map(i => `<option value="${i.name}">${i.name}</option>`).join("");
+    document.getElementById("uRoleSelect").innerHTML = state.roles.map(r => `<option value="${r.name}">${r.name}</option>`).join("");
+    document.getElementById("rolesList").innerHTML = state.roles.map(r => `<div><strong>${r.name}:</strong> ${r.perms.join(", ")}</div>`).join("");
+  }
+
+  function renderDashboard() {
+    const q = (document.getElementById("dashSearch").value || "").toLowerCase();
+    const stFilter = document.getElementById("dashStageFilter").value;
+    const lots = computeLotStock();
+    let seedSum = 0, qcPass = 0, qcFail = 0;
+
+    const filtered = lots.filter(l => {
+      const matchText = `${l.crop} ${l.variety} ${l.lot} ${l.warehouse}`.toLowerCase().includes(q);
+      const matchStage = !stFilter || l.stage === stFilter;
+      return matchText && matchStage;
+    });
+
+    document.getElementById("dashTableBody").innerHTML = filtered.map(l => {
+      const qc = getLatestQc(l.lot);
+      seedSum += l.qty;
+      if (qc.status === "Pass") qcPass++;
+      if (qc.status === "Fail" || qc.status === "Field Rejected") qcFail++;
+      const cls = qc.status === "Pass" ? "pass" : (qc.status === "Fail" || qc.status === "Field Rejected") ? "fail" : "pending";
+      return `<tr>
+        <td>${l.crop}</td><td>${l.variety}</td><td>${l.stage}</td><td><strong>${l.lot}</strong></td>
+        <td>${l.warehouse}</td><td>${l.bags}</td><td>${l.qty.toFixed(2)}</td>
+        <td><span class="badge ${cls}">${qc.status}</span></td><td>${qc.germ}</td><td>${qc.got}</td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="10" style="color:var(--muted);">No stock records yet. Add a Seed GRN to begin.</td></tr>`;
+
+    const nonSeedQty = state.movements.filter(m => m.type === "NON_SEED_GRN").reduce((s, m) => s + (m.qty || 0), 0);
+    document.getElementById("kpiSeedQty").innerText = seedSum.toFixed(1);
+    document.getElementById("kpiLots").innerText = lots.length;
+    document.getElementById("kpiQcPass").innerText = qcPass;
+    document.getElementById("kpiQcFail").innerText = qcFail;
+    document.getElementById("kpiNonSeed").innerText = nonSeedQty.toFixed(1);
+  }
+
+  function loadAllData() {
+    populateDropdowns();
+    updateSubTypes();
+    renderDashboard();
+    renderFgSidebar();
+    renderMfgLotPicker();
+
+    document.getElementById("sjHistoryBody").innerHTML = state.movements.slice(0, 25).map(m =>
+      `<tr><td>${m.date}</td><td><span class="badge info">${m.type}</span></td>
+       <td>${m.crop ? `${m.crop} ${m.variety}` : m.item}</td><td>${m.lot || "-"}</td>
+       <td>${m.qty}</td><td>${(m.amt || 0).toFixed(2)}</td><td>${m.godown}</td></tr>`
+    ).join("");
+
+    document.getElementById("qcTableBody").innerHTML = state.qcResults.slice().reverse().map(q =>
+      `<tr><td>${q.date}</td><td>${q.crop} ${q.variety}</td><td><strong>${q.lot}</strong></td>
+       <td><span class="badge ${q.status === 'Pass' ? 'pass' : q.status === 'Pending' ? 'pending' : 'fail'}">${q.status}</span></td>
+       <td>${q.germ}</td><td>${q.got}</td><td>${q.purity}</td><td>${q.moisture}</td><td>${q.remarks}</td></tr>`
+    ).join("");
+
+    document.getElementById("imTableBody").innerHTML = state.items.map(i =>
+      `<tr><td><strong>${i.name}</strong></td><td>${i.category}</td><td>${i.subType}</td>
+       <td>${i.crop || "-"}</td><td>${i.variety || "-"}</td><td>${i.packSize}</td><td>${i.uom}</td></tr>`
+    ).join("");
+  }
+
+  checkSession();
 </script>
 </body>
 </html>
