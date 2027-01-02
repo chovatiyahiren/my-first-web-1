@@ -623,46 +623,16 @@
 </div>
 
 <script>
-  // === REPLACE WITH YOUR SUPABASE CREDENTIALS ===
+// === KEEP YOUR REAL SUPABASE CREDENTIALS HERE ===
   const SUPABASE_URL = "https://musqcqkrezobejatpblr.supabase.co";
   const SUPABASE_KEY = "sb_publishable_ZocpfUbtDi7Vdlx5r3DYkg_A2PlP7Ou";
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  // In-memory ERP state (seeded cleanly, syncs to localStorage + Supabase Auth)
-  const state = JSON.parse(localStorage.getItem("seedflow_erp_v2")) || {
-    godowns: [
-      { code: "PLT-1", name: "Main Processing Plant", type: "Plant" },
-      { code: "WH-1", name: "Central Warehouse", type: "Warehouse" },
-      { code: "CFA-1", name: "Hyderabad CFA", type: "CFA" }
-    ],
-    parties: [
-      { name: "Agro Organizers LLP", type: "Creditor", loc: "Himmatnagar" },
-      { name: "Deccan Distributors", type: "Debtor", loc: "Hyderabad" }
-    ],
-    crops: [
-      { crop: "Maize", variety: "1012" },
-      { crop: "Maize", variety: "2024" },
-      { crop: "Okra", variety: "OH-102" }
-    ],
-    qcTests: [
-      { name: "Germination", uom: "%", min: 85 },
-      { name: "GOT", uom: "%", min: 95 },
-      { name: "Physical Purity", uom: "%", min: 98 }
-    ],
-    items: [
-      { name: "MZ-1012-4KG", category: "Seed", subType: "Finish Good", crop: "Maize", variety: "1012", packSize: "4 Kg", uom: "Bag" },
-      { name: "4KG-HDPE-BUCKET", category: "Non-Seed", subType: "Packing Material", crop: "", variety: "", packSize: "1 Pc", uom: "Pcs" },
-      { name: "SEED-TREAT-CHEM", category: "Non-Seed", subType: "Chemical", crop: "", variety: "", packSize: "1 Ltr", uom: "Litre" }
-    ],
-    movements: [],
-    qcResults: [],
-    roles: [{ name: "Admin", perms: ["Stock Journal", "Manufacturing", "QC & QA", "Masters", "Users"] }],
-    users: []
+  // Live in-memory cache synced directly from Supabase Postgres
+  const state = {
+    godowns: [], parties: [], crops: [], qcTests: [],
+    items: [], movements: [], qcResults: [], roles: [], users: []
   };
-
-  function persistState() {
-    localStorage.setItem("seedflow_erp_v2", JSON.stringify(state));
-  }
 
   // Navigation
   function showSection(id, btn) {
@@ -693,16 +663,16 @@
         overlay.style.display = "none";
         badge.innerText = session.user.email;
         logoutBtn.style.display = "inline-block";
-        status.innerText = "Authenticated";
-        status.className = "pill online";
-        loadAllData();
+        status.innerText = "Connecting...";
+        status.className = "pill";
+        await loadAllData();
       } else {
         overlay.style.display = "flex";
         badge.innerText = "";
         logoutBtn.style.display = "none";
       }
     } catch (err) {
-      status.innerText = "Check Supabase Keys";
+      status.innerText = "Auth Error";
       status.className = "pill error";
     }
   }
@@ -737,7 +707,7 @@
 
   function autofillStockRate(lotId, rateId, qtyId, amtId) {
     const lot = document.getElementById(lotId).value.trim();
-    const match = state.movements.find(m => m.lot === lot && m.rate > 0);
+    const match = state.movements.find(m => m.lot_no === lot && Number(m.rate) > 0);
     document.getElementById(rateId).value = match ? match.rate : 0;
     calcAmt(qtyId, rateId, amtId);
   }
@@ -764,137 +734,284 @@
     document.getElementById("imVarWrap").style.display = isSeed ? "flex" : "none";
   }
 
-  // Compute live lot balances (CFA transfers & manufacturing consumption deducted)
+  // Load All Data Directly from Supabase
+  async function loadAllData() {
+    const status = document.getElementById("dbStatus");
+    const [g, p, c, qt, it, mv, qc, r, u] = await Promise.all([
+      db.from("erp_godowns").select("*").order("name"),
+      db.from("erp_parties").select("*").order("name"),
+      db.from("erp_crops").select("*").order("crop"),
+      db.from("erp_qc_tests").select("*").order("name"),
+      db.from("erp_items").select("*").order("name"),
+      db.from("erp_movements").select("*").order("txn_date", { ascending: false }).order("id", { ascending: false }),
+      db.from("erp_qc_results").select("*").order("test_date", { ascending: false }).order("id", { ascending: false }),
+      db.from("erp_roles").select("*").order("name"),
+      db.from("erp_users").select("*").order("full_name")
+    ]);
+
+    const firstErr = [g, p, c, qt, it, mv, qc, r, u].find(res => res.error)?.error;
+    if (firstErr) {
+      console.error("Supabase load error:", firstErr);
+      status.innerText = "DB Error";
+      status.className = "pill error";
+      alert("Database load error: " + firstErr.message);
+      return;
+    }
+
+    state.godowns = g.data || [];
+    state.parties = p.data || [];
+    state.crops = c.data || [];
+    state.qcTests = qt.data || [];
+    state.items = it.data || [];
+    state.movements = mv.data || [];
+    state.qcResults = qc.data || [];
+    state.roles = r.data || [];
+    state.users = u.data || [];
+
+    status.innerText = "Cloud Connected";
+    status.className = "pill online";
+
+    populateDropdowns();
+    updateSubTypes();
+    renderDashboard();
+    renderFgSidebar();
+    renderMfgLotPicker();
+    renderTables();
+  }
+
+  // Compute live lot balances (CFA transfers, Invoices & Mfg consumption deducted)
   function computeLotStock() {
     const map = {};
-    state.movements.forEach(m => {
-      if (!m.lot || m.type === "NON_SEED_GRN") return;
-      if (!map[m.lot]) {
-        map[m.lot] = { lot: m.lot, crop: m.crop || "", variety: m.variety || "", stage: m.stage || "", warehouse: m.godown || "", bags: 0, qty: 0 };
+    state.movements.slice().reverse().forEach(m => {
+      if (!m.lot_no || m.txn_type === "NON_SEED_GRN") return;
+      if (!map[m.lot_no]) {
+        map[m.lot_no] = {
+          lot: m.lot_no, crop: m.crop || "", variety: m.variety || "",
+          stage: m.stage || "", warehouse: m.godown_name || "", bags: 0, qty: 0
+        };
       }
-      const sign = (m.type === "CFA_TRANSFER" || m.type === "INVOICE" || m.type === "MFG_CONSUME") ? -1 : 1;
-      map[m.lot].qty += sign * (parseFloat(m.qty) || 0);
-      map[m.lot].bags += sign * (parseFloat(m.bags) || 0);
-      if (m.godown && sign > 0) map[m.lot].warehouse = m.godown;
+      const sign = (m.txn_type === "CFA_TRANSFER" || m.txn_type === "INVOICE" || m.txn_type === "MFG_CONSUME") ? -1 : 1;
+      map[m.lot_no].qty += sign * (parseFloat(m.qty) || 0);
+      map[m.lot_no].bags += sign * (parseFloat(m.bags) || 0);
+      if (m.godown_name && sign > 0) map[m.lot_no].warehouse = m.godown_name;
     });
     return Object.values(map).filter(l => l.qty > 0.001);
   }
 
   function getLatestQc(lot) {
-    return state.qcResults.slice().reverse().find(q => q.lot === lot) || { status: "Pending", germ: "-", got: "-", purity: "-", moisture: "-" };
+    const q = state.qcResults.find(r => r.lot_no === lot);
+    if (!q) return { status: "Pending", germ: "-", got: "-", purity: "-", moisture: "-" };
+    return {
+      status: q.qc_status || "Pending",
+      germ: q.germ_pct ?? "-",
+      got: q.got_pct ?? "-",
+      purity: q.purity_pct ?? "-",
+      moisture: q.moisture_pct ?? "-"
+    };
   }
 
-  // Save Handlers
-  function saveStockTxn(e, type) {
+  // Save Stock Journal Entry to Supabase
+  async function saveStockTxn(e, type) {
     e.preventDefault();
-    const map = {
-      SEED_GRN: { date: "sgRecDate", crop: "sgCrop", variety: "sgVariety", stage: "sgStage", lot: "sgLot", bags: "sgBags", qty: "sgQty", rate: "sgRate", amt: "sgAmt", godown: "sgGodown" },
-      INTERNAL_TRANSFER: { date: "itRecDate", crop: "itCrop", variety: "itVariety", stage: "itStage", lot: "itLot", bags: "itBags", qty: "itQty", rate: "itRate", amt: "itAmt", godown: "itToGodown" },
-      CFA_TRANSFER: { date: "cfaRecDate", crop: "cfaCrop", variety: "cfaVariety", stage: "cfaStage", lot: "cfaLot", bags: "cfaBags", qty: "cfaQty", rate: "cfaRate", amt: "cfaAmt", godown: "cfaToGodown" },
-      NON_SEED_GRN: { date: "nsRecDate", item: "nsItem", bags: "nsBags", qty: "nsQty", rate: "nsRate", amt: "nsAmt", godown: "nsGodown" },
-      INVOICE: { date: "invRecDate", item: "invItem", lot: "invLot", bags: "invBags", qty: "invQty", rate: "invRate", amt: "invAmt", godown: "invGodown" }
-    }[type];
+    let row = { txn_type: type };
 
-    state.movements.unshift({
-      date: document.getElementById(map.date).value,
-      type,
-      crop: map.crop ? document.getElementById(map.crop).value : "",
-      variety: map.variety ? document.getElementById(map.variety).value : "",
-      item: map.item ? document.getElementById(map.item).value : "",
-      stage: map.stage ? document.getElementById(map.stage).value : "",
-      lot: map.lot ? document.getElementById(map.lot).value.trim() : "",
-      bags: parseFloat(document.getElementById(map.bags).value) || 0,
-      qty: parseFloat(document.getElementById(map.qty).value) || 0,
-      rate: parseFloat(document.getElementById(map.rate).value) || 0,
-      amt: parseFloat(document.getElementById(map.amt).value) || 0,
-      godown: document.getElementById(map.godown).value
-    });
-    persistState();
+    if (type === "SEED_GRN") {
+      row = {
+        ...row,
+        txn_date: document.getElementById("sgRecDate").value,
+        dc_date: document.getElementById("sgDcDate").value || null,
+        dc_no: document.getElementById("sgDcNo").value.trim(),
+        party_name: document.getElementById("sgVendor").value,
+        from_location: document.getElementById("sgFromLoc").value.trim(),
+        crop: document.getElementById("sgCrop").value,
+        variety: document.getElementById("sgVariety").value,
+        prod_code: document.getElementById("sgProdCode").value.trim(),
+        stage: document.getElementById("sgStage").value,
+        lot_no: document.getElementById("sgLot").value.trim(),
+        bags: parseFloat(document.getElementById("sgBags").value) || 0,
+        qty: parseFloat(document.getElementById("sgQty").value) || 0,
+        rate: parseFloat(document.getElementById("sgRate").value) || 0,
+        amt: parseFloat(document.getElementById("sgAmt").value) || 0,
+        receipt_by: document.getElementById("sgRecBy").value.trim(),
+        godown_name: document.getElementById("sgGodown").value
+      };
+    } else if (type === "INTERNAL_TRANSFER") {
+      row = {
+        ...row,
+        txn_date: document.getElementById("itRecDate").value,
+        dc_date: document.getElementById("itDcDate").value || null,
+        dc_no: document.getElementById("itDcNo").value.trim(),
+        from_godown: document.getElementById("itFromGodown").value,
+        from_location: document.getElementById("itFromLoc").value.trim(),
+        crop: document.getElementById("itCrop").value,
+        variety: document.getElementById("itVariety").value,
+        prod_code: document.getElementById("itProdCode").value.trim(),
+        stage: document.getElementById("itStage").value,
+        lot_no: document.getElementById("itLot").value.trim(),
+        bags: parseFloat(document.getElementById("itBags").value) || 0,
+        qty: parseFloat(document.getElementById("itQty").value) || 0,
+        rate: parseFloat(document.getElementById("itRate").value) || 0,
+        amt: parseFloat(document.getElementById("itAmt").value) || 0,
+        receipt_by: document.getElementById("itRecBy").value.trim(),
+        godown_name: document.getElementById("itToGodown").value
+      };
+    } else if (type === "CFA_TRANSFER") {
+      row = {
+        ...row,
+        txn_date: document.getElementById("cfaRecDate").value,
+        dc_date: document.getElementById("cfaDcDate").value || null,
+        dc_no: document.getElementById("cfaDcNo").value.trim(),
+        from_godown: document.getElementById("cfaFromGodown").value,
+        from_location: document.getElementById("cfaFromLoc").value.trim(),
+        crop: document.getElementById("cfaCrop").value,
+        variety: document.getElementById("cfaVariety").value,
+        prod_code: document.getElementById("cfaProdCode").value.trim(),
+        stage: document.getElementById("cfaStage").value,
+        lot_no: document.getElementById("cfaLot").value.trim(),
+        bags: parseFloat(document.getElementById("cfaBags").value) || 0,
+        qty: parseFloat(document.getElementById("cfaQty").value) || 0,
+        rate: parseFloat(document.getElementById("cfaRate").value) || 0,
+        amt: parseFloat(document.getElementById("cfaAmt").value) || 0,
+        receipt_by: document.getElementById("cfaRecBy").value.trim(),
+        godown_name: document.getElementById("cfaToGodown").value
+      };
+    } else if (type === "NON_SEED_GRN") {
+      row = {
+        ...row,
+        txn_date: document.getElementById("nsRecDate").value,
+        dc_date: document.getElementById("nsDcDate").value || null,
+        dc_no: document.getElementById("nsDcNo").value.trim(),
+        party_name: document.getElementById("nsVendor").value,
+        from_location: document.getElementById("nsFromLoc").value.trim(),
+        item_name: document.getElementById("nsItem").value,
+        bags: parseFloat(document.getElementById("nsBags").value) || 0,
+        qty: parseFloat(document.getElementById("nsQty").value) || 0,
+        rate: parseFloat(document.getElementById("nsRate").value) || 0,
+        amt: parseFloat(document.getElementById("nsAmt").value) || 0,
+        receipt_by: document.getElementById("nsRecBy").value.trim(),
+        godown_name: document.getElementById("nsGodown").value
+      };
+    } else if (type === "INVOICE") {
+      row = {
+        ...row,
+        txn_date: document.getElementById("invRecDate").value,
+        dc_date: document.getElementById("invDcDate").value || null,
+        dc_no: document.getElementById("invDcNo").value.trim(),
+        inv_no: document.getElementById("invNo").value.trim(),
+        inv_date: document.getElementById("invDate").value || null,
+        party_name: document.getElementById("invParty").value,
+        godown_name: document.getElementById("invGodown").value,
+        item_name: document.getElementById("invItem").value,
+        lot_no: document.getElementById("invLot").value.trim(),
+        bags: parseFloat(document.getElementById("invBags").value) || 0,
+        qty: parseFloat(document.getElementById("invQty").value) || 0,
+        rate: parseFloat(document.getElementById("invRate").value) || 0,
+        amt: parseFloat(document.getElementById("invAmt").value) || 0,
+        terms_of_delivery: document.getElementById("invTerms").value.trim(),
+        mode_of_transport: document.getElementById("invMode").value.trim(),
+        vehicle_no: document.getElementById("invVeh").value.trim(),
+        lr_no: document.getElementById("invLr").value.trim()
+      };
+    }
+
+    const { error } = await db.from("erp_movements").insert([row]);
+    if (error) { alert("Error saving entry: " + error.message); return; }
     e.target.reset();
-    loadAllData();
-    alert("Saved " + type.replace("_", " ") + " entry!");
+    await loadAllData();
+    alert("Saved " + type.replace("_", " ") + " to cloud!");
   }
 
-  function saveQcResult(e) {
+  // Save QC Result to Supabase
+  async function saveQcResult(e) {
     e.preventDefault();
-    state.qcResults.push({
-      date: document.getElementById("qcDate").value,
+    const row = {
+      test_date: document.getElementById("qcDate").value,
       crop: document.getElementById("qcCrop").value,
       variety: document.getElementById("qcVariety").value,
-      lot: document.getElementById("qcLot").value.trim(),
-      status: document.getElementById("qcStatus").value,
-      germ: document.getElementById("qcGerm").value || "-",
-      got: document.getElementById("qcGot").value || "-",
-      purity: document.getElementById("qcPurity").value || "-",
-      moisture: document.getElementById("qcMoisture").value || "-",
-      remarks: document.getElementById("qcRemarks").value || ""
-    });
-    persistState();
+      lot_no: document.getElementById("qcLot").value.trim(),
+      qc_status: document.getElementById("qcStatus").value,
+      germ_pct: document.getElementById("qcGerm").value ? parseFloat(document.getElementById("qcGerm").value) : null,
+      got_pct: document.getElementById("qcGot").value ? parseFloat(document.getElementById("qcGot").value) : null,
+      purity_pct: document.getElementById("qcPurity").value ? parseFloat(document.getElementById("qcPurity").value) : null,
+      moisture_pct: document.getElementById("qcMoisture").value ? parseFloat(document.getElementById("qcMoisture").value) : null,
+      remarks: document.getElementById("qcRemarks").value.trim()
+    };
+    const { error } = await db.from("erp_qc_results").insert([row]);
+    if (error) { alert("Error saving QC: " + error.message); return; }
     e.target.reset();
-    loadAllData();
-    alert("QC Parameter saved!");
+    await loadAllData();
+    alert("QC Parameter saved to cloud!");
   }
 
-  function saveItem(e) {
+  // Save Item Master to Supabase
+  async function saveItem(e) {
     e.preventDefault();
     const cat = document.getElementById("imCat").value;
-    state.items.push({
+    const row = {
       name: document.getElementById("imName").value.trim(),
       category: cat,
-      subType: document.getElementById("imSubType").value,
+      sub_type: document.getElementById("imSubType").value,
       crop: cat === "Seed" ? document.getElementById("imCrop").value : "",
       variety: cat === "Seed" ? document.getElementById("imVariety").value : "",
-      packSize: document.getElementById("imPack").value,
+      pack_size: document.getElementById("imPack").value.trim(),
       uom: document.getElementById("imUom").value
-    });
-    persistState();
+    };
+    const { error } = await db.from("erp_items").insert([row]);
+    if (error) { alert("Error saving item: " + error.message); return; }
     e.target.reset();
     updateSubTypes();
-    loadAllData();
+    await loadAllData();
   }
 
-  function addSimple(key, ids, e) {
+  // Configuration Inserts
+  async function addSimple(key, ids, e) {
     e.preventDefault();
-    const vals = ids.map(id => document.getElementById(id).value.trim());
-    if (key === "godowns") state.godowns.push({ code: vals[0], name: vals[1], type: vals[2] });
-    if (key === "parties") state.parties.push({ name: vals[0], type: vals[1], loc: vals[2] });
-    if (key === "crops") state.crops.push({ crop: vals[0], variety: vals[1] });
-    if (key === "qcTests") state.qcTests.push({ name: vals[0], uom: vals[1], min: parseFloat(vals[2]) || 0 });
-    persistState();
+    const v = ids.map(id => document.getElementById(id).value.trim());
+    let table, row;
+    if (key === "godowns") { table = "erp_godowns"; row = { code: v[0], name: v[1], type: v[2] }; }
+    if (key === "parties") { table = "erp_parties"; row = { name: v[0], type: v[1], loc: v[2] }; }
+    if (key === "crops") { table = "erp_crops"; row = { crop: v[0], variety: v[1] }; }
+    if (key === "qcTests") { table = "erp_qc_tests"; row = { name: v[0], uom: v[1], min_pass: parseFloat(v[2]) || 0 }; }
+
+    const { error } = await db.from(table).insert([row]);
+    if (error) { alert("Error: " + error.message); return; }
     e.target.reset();
-    loadAllData();
-    alert("Configuration saved!");
+    await loadAllData();
+    alert("Configuration saved to cloud!");
   }
 
-  function saveRole(e) {
+  // Roles & User Access
+  async function saveRole(e) {
     e.preventDefault();
     const perms = [...document.querySelectorAll(".role-perm:checked")].map(c => c.value);
-    state.roles.push({ name: document.getElementById("roleName").value.trim(), perms });
-    persistState();
+    const { error } = await db.from("erp_roles").insert([{ name: document.getElementById("roleName").value.trim(), perms }]);
+    if (error) { alert("Error: " + error.message); return; }
     e.target.reset();
-    loadAllData();
+    await loadAllData();
   }
 
-  function saveUserMapping(e) {
+  async function saveUserMapping(e) {
     e.preventDefault();
-    state.users.push({
-      fullName: document.getElementById("uFullName").value.trim(),
+    const row = {
+      full_name: document.getElementById("uFullName").value.trim(),
       email: document.getElementById("uEmail").value.trim(),
-      role: document.getElementById("uRoleSelect").value,
-      godown: document.getElementById("uGodownSelect").value
-    });
-    persistState();
+      role_name: document.getElementById("uRoleSelect").value,
+      godown_name: document.getElementById("uGodownSelect").value
+    };
+    const { error } = await db.from("erp_users").insert([row]);
+    if (error) { alert("Error: " + error.message); return; }
     e.target.reset();
-    alert("User access mapping saved!");
+    await loadAllData();
+    alert("User access saved to cloud!");
   }
 
-  // Manufacturing: Dynamic Multi-Lot Picker + Consumables
+  // Manufacturing: Tally Sidebar + Multi-Lot Picker + Consumables
   function renderFgSidebar() {
     const q = (document.getElementById("fgSearch").value || "").toLowerCase();
-    const fgs = state.items.filter(i => i.category === "Seed" && i.subType === "Finish Good" && i.name.toLowerCase().includes(q));
+    const fgs = state.items.filter(i => i.category === "Seed" && i.sub_type === "Finish Good" && i.name.toLowerCase().includes(q));
     document.getElementById("fgSidebarList").innerHTML = fgs.map(f =>
       `<div class="fg-item" onclick="selectFg('${f.name}','${f.crop}','${f.variety}',this)">
-        <div>${f.name}</div><small style="color:var(--muted);">${f.crop} - ${f.variety} (${f.packSize})</small>
+        <div>${f.name}</div><small style="color:var(--muted);">${f.crop} - ${f.variety} (${f.pack_size})</small>
       </div>`
     ).join("") || `<small style="color:var(--muted);">No Finish Goods yet.</small>`;
   }
@@ -935,7 +1052,7 @@
 
   function addConsumableRow() {
     const nsItems = state.items.filter(i => i.category === "Non-Seed");
-    const opts = nsItems.map(i => `<option value="${i.name}">${i.name} (${i.subType})</option>`).join("");
+    const opts = nsItems.map(i => `<option value="${i.name}">${i.name} (${i.sub_type})</option>`).join("");
     const div = document.createElement("div");
     div.className = "grid mfg-cons-row";
     div.style.marginBottom = "8px";
@@ -947,49 +1064,50 @@
     document.getElementById("mfgConsumablesWrap").appendChild(div);
   }
 
-  function saveManufacturingRun() {
-    const date = document.getElementById("mfgDate").value || new Date().toISOString().slice(0, 10);
-    const plant = document.getElementById("mfgPlant").value;
+  async function saveManufacturingRun() {
+    const txn_date = document.getElementById("mfgDate").value || new Date().toISOString().slice(0, 10);
+    const godown_name = document.getElementById("mfgPlant").value;
     const crop = document.getElementById("mfgCrop").value;
     const variety = document.getElementById("mfgVariety").value;
     const outLot = document.getElementById("mfgOutLot").value.trim();
     const outQty = parseFloat(document.getElementById("mfgOutQty").value) || 0;
+    const byProd = document.getElementById("mfgByProduct").value.trim();
 
-    // Deduct selected input lots
+    const rows = [];
     document.querySelectorAll(".mfg-lot-chk:checked").forEach(chk => {
-      const lot = chk.dataset.lot;
-      const qtyInput = document.querySelector(`.mfg-lot-qty[data-lot="${lot}"]`);
-      const useQty = parseFloat(qtyInput.value) || 0;
+      const lot_no = chk.dataset.lot;
+      const useQty = parseFloat(document.querySelector(`.mfg-lot-qty[data-lot="${lot_no}"]`).value) || 0;
       if (useQty > 0) {
-        state.movements.unshift({ date, type: "MFG_CONSUME", crop, variety, stage: chk.dataset.stage, lot, qty: useQty, bags: 0, rate: 0, amt: 0, godown: chk.dataset.wh });
+        rows.push({ txn_date, txn_type: "MFG_CONSUME", crop, variety, stage: chk.dataset.stage, lot_no, qty: useQty, godown_name: chk.dataset.wh, remarks: "Consumed in Mfg" });
       }
     });
 
-    // Deduct packing materials / chemicals
-    document.querySelectorAll(".mfg-cons-row").forEach(row => {
-      const item = row.querySelector(".cons-item").value;
-      const qty = parseFloat(row.querySelector(".cons-qty").value) || 0;
-      if (item && qty > 0) {
-        state.movements.unshift({ date, type: "INVOICE", item, qty, bags: 0, rate: 0, amt: 0, godown: plant });
+    document.querySelectorAll(".mfg-cons-row").forEach(r => {
+      const item_name = r.querySelector(".cons-item").value;
+      const qty = parseFloat(r.querySelector(".cons-qty").value) || 0;
+      if (item_name && qty > 0) {
+        rows.push({ txn_date, txn_type: "INVOICE", item_name, qty, godown_name, remarks: "Packing/Chem Mfg Use" });
       }
     });
 
-    // Add Finished Output Lot
     if (outLot && outQty > 0) {
-      state.movements.unshift({ date, type: "SEED_GRN", crop, variety, stage: "Finish Good", lot: outLot, qty: outQty, bags: 0, rate: 0, amt: 0, godown: plant });
+      rows.push({ txn_date, txn_type: "MFG_OUTPUT", crop, variety, stage: "Finish Good", lot_no: outLot, qty: outQty, godown_name, remarks: byProd ? `By-Product: ${byProd}` : "" });
     }
 
-    persistState();
-    loadAllData();
-    alert("Manufacturing Journal posted & real-time stock updated!");
+    if (!rows.length) { alert("Select at least one input lot or enter output lot/qty."); return; }
+    const { error } = await db.from("erp_movements").insert(rows);
+    if (error) { alert("Error posting Mfg run: " + error.message); return; }
+
+    await loadAllData();
+    alert("Manufacturing Journal posted to cloud & stock updated!");
   }
 
-  // Bulk CSV Templates & Upload
+  // Bulk CSV Templates & Upload to Supabase
   function downloadTemplate(kind) {
     const headers = {
-      items: "name,category,subType,crop,variety,packSize,uom\n",
-      seed_grn: "date,crop,variety,stage,lot,bags,qty,rate,godown\n",
-      qc: "date,crop,variety,lot,status,germ,got,purity,moisture,remarks\n"
+      items: "name,category,sub_type,crop,variety,pack_size,uom\n",
+      seed_grn: "txn_date,crop,variety,stage,lot_no,bags,qty,rate,godown_name\n",
+      qc: "test_date,crop,variety,lot_no,qc_status,germ_pct,got_pct,purity_pct,moisture_pct,remarks\n"
     }[kind];
     const blob = new Blob([headers], { type: "text/csv" });
     const a = document.createElement("a");
@@ -1002,22 +1120,25 @@
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const lines = reader.result.split(/\r?\n/).filter(Boolean).slice(1);
-      lines.forEach(line => {
+      const rows = lines.map(line => {
         const p = line.split(",").map(s => s.trim());
-        if (kind === "items" && p[0]) state.items.push({ name: p[0], category: p[1], subType: p[2], crop: p[3], variety: p[4], packSize: p[5], uom: p[6] });
-        if (kind === "seed_grn" && p[4]) state.movements.unshift({ date: p[0], type: "SEED_GRN", crop: p[1], variety: p[2], stage: p[3], lot: p[4], bags: +p[5]||0, qty: +p[6]||0, rate: +p[7]||0, amt: (+p[6]||0)*(+p[7]||0), godown: p[8] });
-        if (kind === "qc" && p[3]) state.qcResults.push({ date: p[0], crop: p[1], variety: p[2], lot: p[3], status: p[4], germ: p[5], got: p[6], purity: p[7], moisture: p[8], remarks: p[9]||"" });
-      });
-      persistState();
-      loadAllData();
-      document.getElementById("uploadLog").innerText = `Imported ${lines.length} rows into ${kind}!`;
+        if (kind === "items") return { name: p[0], category: p[1], sub_type: p[2], crop: p[3]||"", variety: p[4]||"", pack_size: p[5]||"", uom: p[6]||"Kg" };
+        if (kind === "seed_grn") return { txn_date: p[0], txn_type: "SEED_GRN", crop: p[1], variety: p[2], stage: p[3], lot_no: p[4], bags: +p[5]||0, qty: +p[6]||0, rate: +p[7]||0, amt: (+p[6]||0)*(+p[7]||0), godown_name: p[8] };
+        if (kind === "qc") return { test_date: p[0], crop: p[1], variety: p[2], lot_no: p[3], qc_status: p[4], germ_pct: p[5]?+p[5]:null, got_pct: p[6]?+p[6]:null, purity_pct: p[7]?+p[7]:null, moisture_pct: p[8]?+p[8]:null, remarks: p[9]||"" };
+      }).filter(Boolean);
+
+      const table = kind === "items" ? "erp_items" : kind === "seed_grn" ? "erp_movements" : "erp_qc_results";
+      const { error } = await db.from(table).insert(rows);
+      if (error) { alert("Bulk upload error: " + error.message); return; }
+      await loadAllData();
+      document.getElementById("uploadLog").innerText = `Uploaded ${rows.length} rows directly to Supabase (${table})!`;
     };
     reader.readAsText(file);
   }
 
-  // Render Functions
+  // Render Helpers
   function populateDropdowns() {
     const gOpts = state.godowns.map(g => `<option value="${g.name}">${g.name} (${g.type})</option>`).join("");
     ["sgGodown","itFromGodown","itToGodown","cfaFromGodown","cfaToGodown","nsGodown","invGodown","mfgPlant","uGodownSelect"].forEach(id => {
@@ -1036,7 +1157,7 @@
     document.getElementById("nsItem").innerHTML = nsOpts;
     document.getElementById("invItem").innerHTML = state.items.map(i => `<option value="${i.name}">${i.name}</option>`).join("");
     document.getElementById("uRoleSelect").innerHTML = state.roles.map(r => `<option value="${r.name}">${r.name}</option>`).join("");
-    document.getElementById("rolesList").innerHTML = state.roles.map(r => `<div><strong>${r.name}:</strong> ${r.perms.join(", ")}</div>`).join("");
+    document.getElementById("rolesList").innerHTML = state.roles.map(r => `<div><strong>${r.name}:</strong> ${(r.perms || []).join(", ")}</div>`).join("");
   }
 
   function renderDashboard() {
@@ -1064,7 +1185,7 @@
       </tr>`;
     }).join("") || `<tr><td colspan="10" style="color:var(--muted);">No stock records yet. Add a Seed GRN to begin.</td></tr>`;
 
-    const nonSeedQty = state.movements.filter(m => m.type === "NON_SEED_GRN").reduce((s, m) => s + (m.qty || 0), 0);
+    const nonSeedQty = state.movements.filter(m => m.txn_type === "NON_SEED_GRN").reduce((s, m) => s + (Number(m.qty) || 0), 0);
     document.getElementById("kpiSeedQty").innerText = seedSum.toFixed(1);
     document.getElementById("kpiLots").innerText = lots.length;
     document.getElementById("kpiQcPass").innerText = qcPass;
@@ -1072,28 +1193,22 @@
     document.getElementById("kpiNonSeed").innerText = nonSeedQty.toFixed(1);
   }
 
-  function loadAllData() {
-    populateDropdowns();
-    updateSubTypes();
-    renderDashboard();
-    renderFgSidebar();
-    renderMfgLotPicker();
-
+  function renderTables() {
     document.getElementById("sjHistoryBody").innerHTML = state.movements.slice(0, 25).map(m =>
-      `<tr><td>${m.date}</td><td><span class="badge info">${m.type}</span></td>
-       <td>${m.crop ? `${m.crop} ${m.variety}` : m.item}</td><td>${m.lot || "-"}</td>
-       <td>${m.qty}</td><td>${(m.amt || 0).toFixed(2)}</td><td>${m.godown}</td></tr>`
+      `<tr><td>${m.txn_date}</td><td><span class="badge info">${m.txn_type}</span></td>
+       <td>${m.crop ? `${m.crop} ${m.variety}` : (m.item_name || "-")}</td><td>${m.lot_no || "-"}</td>
+       <td>${m.qty}</td><td>${(Number(m.amt) || 0).toFixed(2)}</td><td>${m.godown_name || "-"}</td></tr>`
     ).join("");
 
-    document.getElementById("qcTableBody").innerHTML = state.qcResults.slice().reverse().map(q =>
-      `<tr><td>${q.date}</td><td>${q.crop} ${q.variety}</td><td><strong>${q.lot}</strong></td>
-       <td><span class="badge ${q.status === 'Pass' ? 'pass' : q.status === 'Pending' ? 'pending' : 'fail'}">${q.status}</span></td>
-       <td>${q.germ}</td><td>${q.got}</td><td>${q.purity}</td><td>${q.moisture}</td><td>${q.remarks}</td></tr>`
+    document.getElementById("qcTableBody").innerHTML = state.qcResults.map(q =>
+      `<tr><td>${q.test_date}</td><td>${q.crop} ${q.variety}</td><td><strong>${q.lot_no}</strong></td>
+       <td><span class="badge ${q.qc_status === 'Pass' ? 'pass' : q.qc_status === 'Pending' ? 'pending' : 'fail'}">${q.qc_status}</span></td>
+       <td>${q.germ_pct ?? "-"}</td><td>${q.got_pct ?? "-"}</td><td>${q.purity_pct ?? "-"}</td><td>${q.moisture_pct ?? "-"}</td><td>${q.remarks || ""}</td></tr>`
     ).join("");
 
     document.getElementById("imTableBody").innerHTML = state.items.map(i =>
-      `<tr><td><strong>${i.name}</strong></td><td>${i.category}</td><td>${i.subType}</td>
-       <td>${i.crop || "-"}</td><td>${i.variety || "-"}</td><td>${i.packSize}</td><td>${i.uom}</td></tr>`
+      `<tr><td><strong>${i.name}</strong></td><td>${i.category}</td><td>${i.sub_type}</td>
+       <td>${i.crop || "-"}</td><td>${i.variety || "-"}</td><td>${i.pack_size || "-"}</td><td>${i.uom}</td></tr>`
     ).join("");
   }
 
