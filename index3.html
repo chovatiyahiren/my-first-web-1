@@ -64,9 +64,40 @@
       .brand { display: none; }
       .nav-btn { white-space: nowrap; }
     }
-  </style>
+    /* Auth Login Overlay */
+    #authOverlay {
+     position: fixed; inset: 0; background: var(--primary);
+     display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 16px;
+   }
+   .auth-box {
+    background: #fff; padding: 28px; border-radius: 14px; width: 100%; max-width: 380px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.25);
+   }
+   .auth-box h2 { margin: 0 0 6px; color: var(--primary); }
+   .auth-box p { margin: 0 0 18px; color: var(--muted); font-size: 0.88rem; }
+   .auth-err { color: var(--fail-text); background: var(--fail-bg); padding: 8px 10px; border-radius: 6px; font-size: 0.82rem; margin-bottom: 12px; display: none; }
+</style>
 </head>
 <body>
+  <!-- Login Screen -->
+<div id="authOverlay">
+  <div class="auth-box">
+    <h2>SeedFlow ERP Login</h2>
+    <p>Sign in with your authorized account</p>
+    <div id="authErr" class="auth-err"></div>
+    <form id="loginForm">
+      <div class="field" style="margin-bottom:12px;">
+        <label>Email</label>
+        <input type="email" id="loginEmail" required placeholder="you@company.com" />
+      </div>
+      <div class="field" style="margin-bottom:16px;">
+        <label>Password</label>
+        <input type="password" id="loginPass" required placeholder="••••••••" />
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
+    </form>
+  </div>
+</div>
 <div class="layout">
   <aside class="sidebar">
     <div class="brand">SeedFlow ERP<small>Inventory &amp; Processing</small></div>
@@ -83,6 +114,8 @@
       <h1 id="pageTitle">Dashboard &amp; Live Stock</h1>
       <div style="display:flex;gap:8px;align-items:center;">
         <button class="btn btn-sec" onclick="loadAllData()">Refresh Data</button>
+        <span id="userBadge" style="font-size:0.8rem;color:var(--muted);font-weight:600;"></span>
+        <button class="btn btn-del" id="logoutBtn" style="display:none;" onclick="logoutUser()">Logout</button>
         <span id="dbStatus" class="pill">Connecting...</span>
       </div>
     </div>
@@ -305,7 +338,48 @@
     return `${p}-${clean}-${pk}-${rnd}`;
   }
 
-  async function loadAllData() {
+  async function checkSession() {
+    const { data: { session } } = await db.auth.getSession();
+    const overlay = document.getElementById("authOverlay");
+    const userBadge = document.getElementById("userBadge");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    if (session && session.user) {
+      overlay.style.display = "none";
+      userBadge.innerText = session.user.email;
+      logoutBtn.style.display = "inline-block";
+      loadAllData();
+    } else {
+      overlay.style.display = "flex";
+      userBadge.innerText = "";
+      logoutBtn.style.display = "none";
+    }
+  }
+
+  document.getElementById("loginForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const errBox = document.getElementById("authErr");
+    errBox.style.display = "none";
+
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPass").value;
+
+    const { error } = await db.auth.signInWithPassword({ email, password });
+    if (error) {
+      errBox.innerText = error.message;
+      errBox.style.display = "block";
+      return;
+    }
+    e.target.reset();
+    checkSession();
+  };
+
+  async function logoutUser() {
+    await db.auth.signOut();
+    checkSession();
+  }
+
+  checkSession();
     const status = document.getElementById("dbStatus");
     const [g, pt, c, it, mv, pr, co, r, u] = await Promise.all([
       db.from("erp_godowns").select("*").order("name"),
@@ -324,7 +398,6 @@
     status.innerText = "Cloud Connected"; status.className = "pill online";
     populateDropdowns();
     renderAll();
-  }
 
   function populateDropdowns() {
     const gOpts = state.godowns.map(x => `<option value="${x.id}">${x.name} (${x.code})</option>`).join("");
