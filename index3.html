@@ -380,6 +380,7 @@
   }
 
   checkSession();
+  async function loadAllData() {
     const status = document.getElementById("dbStatus");
     const [g, pt, c, it, mv, pr, co, r, u] = await Promise.all([
       db.from("erp_godowns").select("*").order("name"),
@@ -398,7 +399,7 @@
     status.innerText = "Cloud Connected"; status.className = "pill online";
     populateDropdowns();
     renderAll();
-
+    }
   function populateDropdowns() {
     const gOpts = state.godowns.map(x => `<option value="${x.id}">${x.name} (${x.code})</option>`).join("");
     document.getElementById("mGodown").innerHTML = gOpts || `<option value="">Add godown first</option>`;
